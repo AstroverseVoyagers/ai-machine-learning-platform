@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Humanoid-82 Progress Control — AstroverseVoyagers</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #060a13;
+      color: #e2e8f0;
+      margin: 0;
+    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace; }
+    .panel {
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      backdrop-filter: blur(8px);
+    }
+    .stat-card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 sticky top-0 z-20 px-4 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-rose-500/20">H82</div>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold text-white leading-tight">Humanoid-82 · Training Progress Control</h1>
+          <p id="syncStatus" class="text-[11px] text-slate-400 leading-tight">Checking GitHub for <span class="mono">training_progress.json</span>…</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnSync" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">
+          Sync GitHub
+        </button>
+        <label class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer transition">
+          Load JSON
+          <input id="fileInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btnTogglePreview" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          Preview Format
+        </button>
+        <a href="https://astroversevoyagers.github.io/ai-machine-learning-platform/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 transition">
+          ← Game Sandbox
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 space-y-4">
+
+    <!-- Status Notice Banner -->
+    <div id="statusBanner" class="rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border bg-slate-900/70 border-slate-700/70 text-slate-300">
+      <span id="statusBannerText">No live <span class="mono">training_progress.json</span> found in the repo yet. This dashboard tracks background training done in Kaggle or on your PC (it does not train in the browser).</span>
+      <span id="dataSourceBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold mono bg-slate-800 text-slate-300">WAITING</span>
+    </div>
+
+    <!-- Top KPI Row -->
+    <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Joints</div>
+        <div class="text-xl font-bold mono text-white mt-1">82</div>
+        <div class="text-[10px] text-slate-500">80+ articulated DOF</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Actuators ("Muscles")</div>
+        <div class="text-xl font-bold mono text-rose-400 mt-1">78</div>
+        <div class="text-[10px] text-slate-500">Electric motor units</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Structural Links ("Bones")</div>
+        <div class="text-xl font-bold mono text-sky-400 mt-1">60</div>
+        <div class="text-[10px] text-slate-500">Rigid frames (55–65)</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Timesteps</div>
+        <div id="kpiSteps" class="text-xl font-bold mono text-white mt-1">0</div>
+        <div id="kpiTargetSteps" class="text-[10px] text-slate-500">Goal: —</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Mean Reward</div>
+        <div id="kpiReward" class="text-xl font-bold mono text-emerald-400 mt-1">—</div>
+        <div id="kpiBestReward" class="text-[10px] text-slate-500">Best: —</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Run Status</div>
+        <div id="kpiStatus" class="text-base font-bold text-amber-300 mt-1.5">Pending</div>
+        <div id="kpiUpdated" class="text-[10px] text-slate-500">Updated: —</div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Content: Progress Chart + Body Schematic -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- Left: Training Curve & Run Details -->
+      <div class="lg:col-span-8 space-y-4">
+        <div class="panel rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Background Training Curve (<span class="mono">ep_rew_mean</span>)</h2>
+              <p class="text-[11px] text-slate-400">Pulled from <span class="mono">training_progress.json</span> generated by Kaggle / PC checkpoints</p>
+            </div>
+            <span id="envBadge" class="text-[11px] mono px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-sky-300">ENV: Humanoid-82 (pending)</span>
+          </div>
+          <div class="relative h-64 w-full bg-slate-950/60 rounded-xl border border-slate-800/80 p-2">
+            <canvas id="rewardChart"></canvas>
+            <div id="chartEmpty" class="absolute inset-0 flex flex-col items-center justify-center text-center p-4 pointer-events-none">
+              <div class="text-xs font-semibold text-slate-300">No training history uploaded yet</div>
+              <div class="text-[11px] text-slate-500 mt-1 max-w-sm">Run <span class="mono">train_humanoid_80dof.py</span> on Kaggle or your PC to create <span class="mono">training_progress.json</span>, or tap <strong>Preview Format</strong> above to inspect the dashboard layout.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Checkpoints & Videos Panel -->
+        <div class="panel rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-white">Latest Run Details &amp; Clips</h2>
+            <span id="platformBadge" class="text-[10px] mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">Platform: —</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] text-slate-400">Latest Checkpoint</div>
+              <div id="detCkpt" class="mono text-slate-200 font-medium mt-1 truncate">—</div>
+            </div>
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] text-slate-400">Elapsed Time</div>
+              <div id="detElapsed" class="mono text-slate-200 font-medium mt-1">—</div>
+            </div>
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] text-slate-400">Eval Avg (No Wrapper)</div>
+              <div id="detEval" class="mono text-emerald-300 font-medium mt-1">—</div>
+            </div>
+          </div>
+          <div id="videoBox" class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+            No training video linked yet. Add a <span class="mono">video_url</span> field in <span class="mono">training_progress.json</span> (or upload your <span class="mono">.mp4</span> to GitHub) to play it right here.
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: 82-Joint / 78-Actuator / 60-Link Anatomy Card -->
+      <div class="lg:col-span-4 panel rounded-2xl p-4 flex flex-col gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-white">Humanoid-82 Hardware Blueprint</h2>
+          <p class="text-[11px] text-slate-400">Full-body breakdown matching your spec</p>
+        </div>
+
+        <!-- Clean SVG Blueprint Diagram -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 flex items-center justify-center">
+          <svg viewBox="0 0 220 270" class="w-48 h-60" aria-label="Humanoid-82 Joint Blueprint">
+            <!-- Grid lines -->
+            <line x1="110" y1="8" x2="110" y2="262" stroke="#1e293b" stroke-dasharray="3 3" />
+            <!-- Head & Neck -->
+            <circle cx="110" cy="30" r="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+            <line x1="110" y1="46" x2="110" y2="62" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
+            <!-- Torso / Spine -->
+            <rect x="78" y="62" width="64" height="72" rx="10" fill="rgba(244,63,94,0.18)" stroke="#fb7185" stroke-width="2" />
+            <line x1="110" y1="64" x2="110" y2="132" stroke="#e2e8f0" stroke-width="2.5" />
+            <!-- Arms -->
+            <line x1="78" y1="74" x2="46" y2="112" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <line x1="46" y1="112" x2="36" y2="152" stroke="#fb7185" stroke-width="5" stroke-linecap="round" />
+            <line x1="142" y1="74" x2="174" y2="112" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <line x1="174" y1="112" x2="184" y2="152" stroke="#fb7185" stroke-width="5" stroke-linecap="round" />
+            <!-- Hands -->
+            <circle cx="34" cy="161" r="7" fill="#1e293b" stroke="#facc15" stroke-width="2" />
+            <circle cx="186" cy="161" r="7" fill="#1e293b" stroke="#facc15" stroke-width="2" />
+            <!-- Pelvis -->
+            <rect x="84" y="136" width="52" height="14" rx="5" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5" />
+            <!-- Legs -->
+            <line x1="94" y1="150" x2="86" y2="202" stroke="#94a3b8" stroke-width="7" stroke-linecap="round" />
+            <line x1="86" y1="202" x2="84" y2="246" stroke="#fb7185" stroke-width="6" stroke-linecap="round" />
+            <line x1="126" y1="150" x2="134" y2="202" stroke="#94a3b8" stroke-width="7" stroke-linecap="round" />
+            <line x1="134" y1="202" x2="136" y2="246" stroke="#fb7185" stroke-width="6" stroke-linecap="round" />
+            <!-- Feet -->
+            <rect x="70" y="246" width="24" height="9" rx="3" fill="#38bdf8" />
+            <rect x="126" y="246" width="24" height="9" rx="3" fill="#38bdf8" />
+            <!-- Major Joint Nodes -->
+            <g fill="#38bdf8">
+              <circle cx="110" cy="54" r="3.5" />
+              <circle cx="78" cy="74" r="4" />
+              <circle cx="142" cy="74" r="4" />
+              <circle cx="46" cy="112" r="3.5" />
+              <circle cx="174" cy="112" r="3.5" />
+              <circle cx="94" cy="150" r="4" />
+              <circle cx="126" cy="150" r="4" />
+              <circle cx="86" cy="202" r="4" />
+              <circle cx="134" cy="202" r="4" />
+              <circle cx="84" cy="246" r="3.5" />
+              <circle cx="136" cy="246" r="3.5" />
+            </g>
+            <!-- Legend text -->
+            <text x="110" y="268" text-anchor="middle" fill="#64748b" font-size="9" font-family="JetBrains Mono, monospace">82 JOINTS · 78 ACTUATORS · 60 LINKS</text>
+          </svg>
+        </div>
+
+        <!-- Subsystem Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] border-collapse">
+            <thead>
+              <tr class="text-slate-400 border-b border-slate-800 text-left">
+                <th class="py-1.5 pr-2 font-semibold">Region</th>
+                <th class="py-1.5 px-1 text-right font-semibold">Joints</th>
+                <th class="py-1.5 px-1 text-right font-semibold">Act.</th>
+                <th class="py-1.5 pl-1 text-right font-semibold">Links</th>
+              </tr>
+            </thead>
+            <tbody id="anatomyRows" class="divide-y divide-slate-800/70 mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- JSON Schema & Quick Setup Guide -->
+    <section class="panel rounded-2xl p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h2 class="text-sm font-semibold text-white">How Live Updates Connect to This Page</h2>
+        <span class="text-[11px] text-slate-400">Auto-reads from <span class="mono">main/training_progress.json</span></span>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Your background script (<span class="mono">train_humanoid_80dof.py</span>) runs on Kaggle or your PC and writes <span class="mono">training_progress.json</span> after each checkpoint. Upload that JSON file to <span class="mono">AstroverseVoyagers/ai-machine-learning-platform</span> (or tap <strong>Load JSON</strong> above) and this dashboard updates automatically.
+      </p>
+      <div class="mt-3 overflow-x-auto bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+        <pre id="sampleJson" class="text-[11px] mono text-sky-300 leading-relaxed m-0"></pre>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+  (() => {
+    const RAW_JSON_URL = "https://raw.githubusercontent.com/AstroverseVoyagers/ai-machine-learning-platform/main/training_progress.json";
+
+    const ANATOMY = [
+      { region: "Head & Neck", joints: 4, actuators: 4, links: 3 },
+      { region: "Torso & Spine", joints: 6, actuators: 6, links: 5 },
+      { region: "Left Arm", joints: 7, actuators: 7, links: 5 },
+      { region: "Right Arm", joints: 7, actuators: 7, links: 5 },
+      { region: "Left Hand", joints: 18, actuators: 16, links: 15 },
+      { region: "Right Hand", joints: 18, actuators: 16, links: 15 },
+      { region: "Left Leg & Foot", joints: 11, actuators: 11, links: 6 },
+      { region: "Right Leg & Foot", joints: 11, actuators: 11, links: 6 }
+    ];
+
+    const SAMPLE_FORMAT = {
+      model_name: "Humanoid-82",
+      env_id: "Humanoid-v5",
+      platform: "Kaggle GPU T4 x2",
+      status: "running",
+      total_timesteps: 250000,
+      target_timesteps: 1000000,
+      ep_rew_mean: 412.5,
+      best_reward: 628.0,
+      eval_score_10ep: 398.2,
+      elapsed_minutes: 42.5,
+      latest_checkpoint: "checkpoints/humanoid_250000_steps.zip",
+      updated_at: "2026-12-27 14:10 IST",
+      video_url: "",
+      history: [
+        { step: 10000, reward: -18.2 },
+        { step: 50000, reward: 64.5 },
+        { step: 100000, reward: 148.0 },
+        { step: 150000, reward: 255.4 },
+        { step: 200000, reward: 342.1 },
+        { step: 250000, reward: 412.5 }
+      ]
+    };
+
+    let chart = null;
+    let isPreview = false;
+    let lastLiveData = null;
+
+    function renderAnatomyTable() {
+      const tbody = document.getElementById("anatomyRows");
+      let totJ = 0, totA = 0, totL = 0;
+      const rows = ANATOMY.map(r => {
+        totJ += r.joints;
+        totA += r.actuators;
+        totL += r.links;
+        return `
+          <tr>
+            <td class="py-1.5 pr-2 font-sans text-slate-200">${r.region}</td>
+            <td class="py-1.5 px-1 text-right text-white">${r.joints}</td>
+            <td class="py-1.5 px-1 text-right text-rose-300">${r.actuators}</td>
+            <td class="py-1.5 pl-1 text-right text-sky-300">${r.links}</td>
+          </tr>
+        `;
+      }).join("");
+      tbody.innerHTML = rows + `
+        <tr class="font-bold border-t border-slate-700 bg-slate-900/50">
+          <td class="py-2 pr-2 font-sans text-white">Total</td>
+          <td class="py-2 px-1 text-right text-white">${totJ}</td>
+          <td class="py-2 px-1 text-right text-rose-400">${totA}</td>
+          <td class="py-2 pl-1 text-right text-sky-400">${totL}</td>
+        </tr>
+      `;
+    }
+
+    function initChart() {
+      const ctx = document.getElementById("rewardChart").getContext("2d");
+      chart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [{
+            label: "Mean Episode Reward (ep_rew_mean)",
+            data: [],
+            borderColor: "#38bdf8",
+            backgroundColor: "rgba(56, 189, 248, 0.14)",
+            borderWidth: 2.5,
+            tension: 0.25,
+            fill: true,
+            pointRadius: 3,
+            pointBackgroundColor: "#38bdf8"
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } },
+              grid: { color: "rgba(148,163,184,0.08)" }
+            },
+            y: {
+              ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } },
+              grid: { color: "rgba(148,163,184,0.08)" }
+            }
+          }
+        }
+      });
+    }
+
+    function formatNum(n) {
+      if (typeof n !== "number" || Number.isNaN(n)) return "—";
+      return n.toLocaleString();
+    }
+
+    function applyData(data, sourceLabel, badgeKind = "live") {
+      const banner = document.getElementById("statusBanner");
+      const bannerText = document.getElementById("statusBannerText");
+      const badge = document.getElementById("dataSourceBadge");
+
+      if (!data) {
+        document.getElementById("kpiSteps").textContent = "0";
+        document.getElementById("kpiTargetSteps").textContent = "Goal: —";
+        document.getElementById("kpiReward").textContent = "—";
+        document.getElementById("kpiBestReward").textContent = "Best: —";
+        document.getElementById("kpiStatus").textContent = "Waiting";
+        document.getElementById("kpiStatus").className = "text-base font-bold text-amber-300 mt-1.5";
+        document.getElementById("kpiUpdated").textContent = "Updated: —";
+        document.getElementById("envBadge").textContent = "ENV: Humanoid-82 (pending)";
+        document.getElementById("platformBadge").textContent = "Platform: —";
+        document.getElementById("detCkpt").textContent = "—";
+        document.getElementById("detElapsed").textContent = "—";
+        document.getElementById("detEval").textContent = "—";
+        document.getElementById("chartEmpty").classList.remove("hidden");
+        chart.data.labels = [];
+        chart.data.datasets[0].data = [];
+        chart.update();
+        banner.className = "rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border bg-slate-900/70 border-slate-700/70 text-slate-300";
+        bannerText.innerHTML = 'No live <span class="mono">training_progress.json</span> found in the repo yet. This dashboard tracks background training done in Kaggle or on your PC (it does not train in the browser).';
+        badge.textContent = "WAITING";
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold mono bg-slate-800 text-slate-300";
+        return;
+      }
+
+      document.getElementById("kpiSteps").textContent = formatNum(data.total_timesteps);
+      document.getElementById("kpiTargetSteps").textContent = data.target_timesteps ? `Goal: ${formatNum(data.target_timesteps)}` : "Goal: —";
+      document.getElementById("kpiReward").textContent = typeof data.ep_rew_mean === "number" ? data.ep_rew_mean.toFixed(1) : "—";
+      document.getElementById("kpiBestReward").textContent = typeof data.best_reward === "number" ? `Best: ${data.best_reward.toFixed(1)}` : "Best: —";
+
+      const st = String(data.status || "unknown").toUpperCase();
+      const kpiStatus = document.getElementById("kpiStatus");
+      kpiStatus.textContent = st;
+      kpiStatus.className = st === "COMPLETE" || st === "DONE"
+        ? "text-base font-bold text-emerald-400 mt-1.5"
+        : st === "RUNNING"
+          ? "text-base font-bold text-sky-400 mt-1.5"
+          : "text-base font-bold text-amber-300 mt-1.5";
+
+      document.getElementById("kpiUpdated").textContent = data.updated_at ? `Updated: ${data.updated_at}` : "Updated: —";
+      document.getElementById("envBadge").textContent = `ENV: ${data.env_id || "Humanoid-82"}`;
+      document.getElementById("platformBadge").textContent = `Platform: ${data.platform || "—"}`;
+      document.getElementById("detCkpt").textContent = data.latest_checkpoint || "—";
+      document.getElementById("detElapsed").textContent = typeof data.elapsed_minutes === "number" ? `${data.elapsed_minutes.toFixed(1)} min` : "—";
+      document.getElementById("detEval").textContent = typeof data.eval_score_10ep === "number" ? data.eval_score_10ep.toFixed(1) : "—";
+
+      const videoBox = document.getElementById("videoBox");
+      if (data.video_url && /^https?:\/\//i.test(data.video_url)) {
+        videoBox.innerHTML = `<video controls class="w-full rounded-lg bg-black max-h-72" src="${data.video_url}"></video>`;
+      } else {
+        videoBox.innerHTML = 'No training video linked yet. Add a <span class="mono">video_url</span> field in <span class="mono">training_progress.json</span> (or upload your <span class="mono">.mp4</span> to GitHub) to play it right here.';
+      }
+
+      const hist = Array.isArray(data.history) ? data.history : [];
+      if (hist.length > 0) {
+        document.getElementById("chartEmpty").classList.add("hidden");
+        chart.data.labels = hist.map(p => `${Math.round((p.step || 0) / 1000)}k`);
+        chart.data.datasets[0].data = hist.map(p => Number(p.reward || 0));
+      } else {
+        document.getElementById("chartEmpty").classList.remove("hidden");
+        chart.data.labels = [];
+        chart.data.datasets[0].data = [];
+      }
+      chart.update();
+
+      if (badgeKind === "preview") {
+        banner.className = "rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border bg-amber-500/10 border-amber-400/40 text-amber-200";
+        bannerText.textContent = "Showing SAMPLE format preview only — not live training data. Click Preview Format again or upload your real training_progress.json.";
+        badge.textContent = "PREVIEW FORMAT";
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold mono bg-amber-500/20 text-amber-300";
+      } else {
+        banner.className = "rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border bg-emerald-500/10 border-emerald-400/40 text-emerald-200";
+        bannerText.textContent = sourceLabel;
+        badge.textContent = "LIVE DATA";
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold mono bg-emerald-500/20 text-emerald-300";
+      }
+    }
+
+    async function syncFromGitHub() {
+      const statusEl = document.getElementById("syncStatus");
+      statusEl.textContent = "Syncing training_progress.json from GitHub…";
+      try {
+        const res = await fetch(`${RAW_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        lastLiveData = json;
+        isPreview = false;
+        document.getElementById("btnTogglePreview").textContent = "Preview Format";
+        applyData(json, `Synced live from AstroverseVoyagers/ai-machine-learning-platform (${json.updated_at || "latest"}).`, "live");
+        statusEl.textContent = "Synced live from GitHub";
+      } catch (err) {
+        statusEl.textContent = "Waiting for training_progress.json in GitHub repo";
+        if (!isPreview && !lastLiveData) applyData(null);
+      }
+    }
+
+    document.getElementById("btnSync").addEventListener("click", syncFromGitHub);
+
+    document.getElementById("btnTogglePreview").addEventListener("click", (e) => {
+      isPreview = !isPreview;
+      if (isPreview) {
+        e.currentTarget.textContent = "Exit Preview";
+        applyData(SAMPLE_FORMAT, "", "preview");
+      } else {
+        e.currentTarget.textContent = "Preview Format";
+        applyData(lastLiveData, "Loaded live training progress data.", "live");
+      }
+    });
+
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          lastLiveData = parsed;
+          isPreview = false;
+          document.getElementById("btnTogglePreview").textContent = "Preview Format";
+          applyData(parsed, `Loaded local file: ${file.name}`, "live");
+          document.getElementById("syncStatus").textContent = `Loaded ${file.name}`;
+        } catch {
+          document.getElementById("syncStatus").textContent = "Invalid JSON file";
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    window.addEventListener("load", () => {
+      renderAnatomyTable();
+      document.getElementById("sampleJson").textContent = JSON.stringify(SAMPLE_FORMAT, null, 2);
+      initChart();
+      syncFromGitHub();
+    });
+  })();
+  </script>
+</body>
+</html>
