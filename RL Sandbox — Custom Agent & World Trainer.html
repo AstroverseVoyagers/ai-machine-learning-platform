@@ -1,0 +1,2280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RL Sandbox — Custom Agent & World Trainer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root { color-scheme: dark; }
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #070b14;
+      color: #e2e8f0;
+      margin: 0;
+      padding: 0;
+    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #1e293b;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    input[type="range"]::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+    }
+    .panel {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      backdrop-filter: blur(8px);
+    }
+    .chip-active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.7);
+      color: #f0f9ff;
+    }
+    .chip-idle {
+      background: rgba(30, 41, 59, 0.65);
+      border-color: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+    }
+    .chip-idle:hover {
+      background: rgba(51, 65, 85, 0.75);
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+    .tab-active {
+      color: #38bdf8;
+      border-bottom: 2px solid #38bdf8;
+    }
+    .tab-idle {
+      color: #94a3b8;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-idle:hover { color: #e2e8f0; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 sticky top-0 z-20 px-3 sm:px-5 py-2.5">
+    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 text-white font-bold text-sm">RL</div>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white leading-tight">RL Sandbox</h1>
+          <p class="text-[11px] text-slate-400 leading-tight hidden sm:block">Pick any craft &amp; world, shape its rewards, watch the AI learn</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button id="btnTrain" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition flex items-center gap-1.5 shadow-sm">
+          <span id="btnTrainIcon">▶</span>
+          <span id="btnTrainText">Train AI</span>
+        </button>
+
+        <div class="flex items-center rounded-lg bg-slate-900 border border-slate-700/70 p-0.5 text-[11px] font-medium">
+          <button data-speed="1" class="speed-btn px-2 py-1 rounded-md bg-slate-700 text-white">1×</button>
+          <button data-speed="5" class="speed-btn px-2 py-1 rounded-md text-slate-400 hover:text-white">5×</button>
+          <button data-speed="20" class="speed-btn px-2 py-1 rounded-md text-slate-400 hover:text-white">20×</button>
+        </div>
+
+        <button id="btnManual" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          Manual
+        </button>
+
+        <button id="btnResetBrain" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition" title="Randomize neural network weights">
+          Reset Brain
+        </button>
+
+        <button id="btnMute" class="px-2 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition" title="Toggle sound effects">
+          🔊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+
+    <!-- Left Column: Canvas + Telemetry -->
+    <section class="lg:col-span-8 flex flex-col gap-3 min-w-0">
+
+      <!-- Simulation Canvas Card -->
+      <div class="panel rounded-2xl overflow-hidden shadow-2xl">
+        <!-- Status Strip -->
+        <div class="px-3.5 py-2 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-900/60">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              Ready
+            </span>
+            <span class="text-slate-300 font-medium" id="activeComboLabel">Lunar Rocket · Moon Spaceport</span>
+          </div>
+          <div class="flex items-center gap-3 mono text-[11px] text-slate-400">
+            <span>Gen <strong id="hudGen" class="text-white">0</strong></span>
+            <span>Frame <strong id="hudFrame" class="text-white">0</strong></span>
+            <span>Score <strong id="hudScore" class="text-sky-300">0.0</strong></span>
+            <button id="btnToggleGhosts" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition text-[10px]">
+              Ghosts: ON
+            </button>
+          </div>
+        </div>
+
+        <!-- Canvas Wrapper -->
+        <div class="relative w-full aspect-[16/10] bg-slate-950 select-none">
+          <canvas id="simCanvas" class="w-full h-full block"></canvas>
+
+          <!-- Floating outcome toast -->
+          <div id="outcomeToast" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-semibold shadow-lg border"></div>
+
+          <!-- Hover hack warning badge -->
+          <div id="hackBanner" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-medium backdrop-blur-sm">
+            ⚠️ Hover Reward Hack Active
+          </div>
+
+          <!-- Humanoid neuromuscular synergy HUD -->
+          <div id="bioHud" class="hidden absolute bottom-3 left-3 px-2.5 py-1.5 rounded-xl bg-slate-950/75 border border-rose-400/35 text-[10px] mono text-slate-200 backdrop-blur-sm leading-snug pointer-events-none">
+            <div class="font-semibold text-rose-300">Human Model · ~350 joints · ~650 muscles</div>
+            <div class="text-slate-400">Simulated via 4 synergy groups (Core, Delts, Quads, Calves)</div>
+            <div class="flex gap-2.5 mt-0.5 text-[10px]">
+              <span>Core <strong id="bioCore" class="text-amber-300">0%</strong></span>
+              <span>Legs <strong id="bioLegs" class="text-rose-300">0%</strong></span>
+              <span>Arms <strong id="bioArms" class="text-sky-300">0%</strong></span>
+            </div>
+          </div>
+
+          <!-- Manual Touch Controls -->
+          <div id="manualControls" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-slate-950/70 backdrop-blur-md px-2.5 py-2 rounded-xl border border-slate-700/70">
+            <button data-act="1" class="manual-btn w-12 h-10 rounded-lg bg-slate-800 active:bg-sky-500 active:text-slate-950 border border-slate-600 text-xs font-semibold text-white">◀ L</button>
+            <button data-act="2" class="manual-btn w-16 h-10 rounded-lg bg-slate-800 active:bg-amber-400 active:text-slate-950 border border-slate-600 text-xs font-semibold text-white">▲ Thrust</button>
+            <button data-act="3" class="manual-btn w-12 h-10 rounded-lg bg-slate-800 active:bg-sky-500 active:text-slate-950 border border-slate-600 text-xs font-semibold text-white">R ▶</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lower Row: Learning Chart + 8-Number Observation Vector -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <!-- Episode Score Chart -->
+        <div class="panel rounded-2xl p-3.5 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-slate-200 uppercase tracking-wider">Training Progress</h2>
+            <div class="flex items-center gap-2.5 text-[11px] mono">
+              <span class="text-slate-400">Best <strong id="statBest" class="text-emerald-400">—</strong></span>
+              <span class="text-slate-400">Avg <strong id="statAvg" class="text-sky-400">—</strong></span>
+            </div>
+          </div>
+          <div class="relative h-36 w-full bg-slate-950/70 rounded-xl border border-slate-800/80 overflow-hidden">
+            <canvas id="chartCanvas" class="w-full h-full block"></canvas>
+          </div>
+          <div class="flex items-center justify-between text-[10px] text-slate-400">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-sky-400 inline-block"></span>Best / Gen</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-emerald-400 inline-block"></span>Moving Avg</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 border-t border-dashed border-amber-400 inline-block"></span>Goal (+180)</span>
+          </div>
+        </div>
+
+        <!-- 8-Number Observation + Action Readout -->
+        <div class="panel rounded-2xl p-3.5 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-slate-200 uppercase tracking-wider">What the AI Sees (8 Numbers)</h2>
+            <span id="landRateBadge" class="text-[10px] mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">Success: 0%</span>
+          </div>
+          <div id="obsGrid" class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] mono"></div>
+          <div class="mt-auto pt-2 border-t border-slate-800/80">
+            <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+              <span>AI Action Choice</span>
+              <span id="actionName" class="text-sky-300 font-semibold">Coast</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5 text-[10px] mono" id="actionBars">
+              <div><div class="h-1.5 rounded bg-slate-800 overflow-hidden"><div id="bar0" class="h-full bg-slate-400 w-0"></div></div><div class="text-center mt-0.5 text-slate-400">Idle</div></div>
+              <div><div class="h-1.5 rounded bg-slate-800 overflow-hidden"><div id="bar1" class="h-full bg-sky-400 w-0"></div></div><div class="text-center mt-0.5 text-slate-400">Left</div></div>
+              <div><div class="h-1.5 rounded bg-slate-800 overflow-hidden"><div id="bar2" class="h-full bg-amber-400 w-0"></div></div><div class="text-center mt-0.5 text-slate-400">Main</div></div>
+              <div><div class="h-1.5 rounded bg-slate-800 overflow-hidden"><div id="bar3" class="h-full bg-sky-400 w-0"></div></div><div class="text-center mt-0.5 text-slate-400">Right</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Controls Sidebar -->
+    <aside class="lg:col-span-4 panel rounded-2xl overflow-hidden flex flex-col">
+      <!-- Tabs -->
+      <div class="grid grid-cols-3 border-b border-slate-800/80 bg-slate-900/50 text-xs font-semibold">
+        <button data-tab="setup" class="tab-btn py-2.5 tab-active transition">1. World</button>
+        <button data-tab="rewards" class="tab-btn py-2.5 tab-idle transition">2. Rewards</button>
+        <button data-tab="brain" class="tab-btn py-2.5 tab-idle transition">3. Brain</button>
+      </div>
+
+      <!-- Tab: Setup (Object + Environment) -->
+      <div id="tab-setup" class="tab-pane p-4 space-y-4">
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Object / Model</h3>
+            <span class="text-[11px] text-slate-500">6 crafts</span>
+          </div>
+          <div id="craftList" class="grid grid-cols-1 gap-1.5"></div>
+        </div>
+
+        <div class="border-t border-slate-800/80 pt-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Space Around It</h3>
+            <span class="text-[11px] text-slate-500">5 worlds</span>
+          </div>
+          <div id="envList" class="grid grid-cols-1 gap-1.5"></div>
+        </div>
+
+        <div class="border-t border-slate-800/80 pt-3 flex items-center justify-between text-[11px] text-slate-400 bg-slate-900/50 rounded-xl p-2.5">
+          <span>Gravity <strong id="envStatG" class="text-white mono">1.6</strong></span>
+          <span>Wind <strong id="envStatW" class="text-white mono">0.0</strong></span>
+          <span>Drag <strong id="envStatD" class="text-white mono">0.01</strong></span>
+        </div>
+      </div>
+
+      <!-- Tab: Rewards -->
+      <div id="tab-rewards" class="tab-pane hidden p-4 space-y-4">
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Quick Experiments</h3>
+          <div class="grid grid-cols-1 gap-1.5">
+            <button data-preset="balanced" class="preset-btn text-left px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 transition">
+              <div class="text-xs font-semibold text-emerald-300">Balanced (Shaped)</div>
+              <div class="text-[11px] text-slate-400">Pays for getting closer, upright &amp; slow. Solves cleanly.</div>
+            </button>
+            <button data-preset="hoverhack" class="preset-btn text-left px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 transition">
+              <div class="text-xs font-semibold text-amber-300">Break It: Hover Reward Hack</div>
+              <div class="text-[11px] text-amber-200/80">Adds +1.0 per frame upright &amp; slow. Watch it avoid landing!</div>
+            </button>
+            <button data-preset="speedrun" class="preset-btn text-left px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 transition">
+              <div class="text-xs font-semibold text-sky-300">Speedrunner</div>
+              <div class="text-[11px] text-slate-400">Heavy time fee, low fuel cost. Dives fast toward the target.</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-800/80 pt-3.5 space-y-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Reward Shaping Sliders</h3>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Distance Improvement</span>
+              <span id="valDist" class="mono text-sky-300">1.0</span>
+            </div>
+            <input id="slDist" type="range" min="0" max="2.5" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Speed Control</span>
+              <span id="valSpeed" class="mono text-sky-300">1.0</span>
+            </div>
+            <input id="slSpeed" type="range" min="0" max="2.5" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Upright / Tilt Penalty</span>
+              <span id="valTilt" class="mono text-sky-300">1.0</span>
+            </div>
+            <input id="slTilt" type="range" min="0" max="2.5" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Fuel Cost (per thrust)</span>
+              <span id="valFuel" class="mono text-sky-300">0.25</span>
+            </div>
+            <input id="slFuel" type="range" min="0" max="1.0" step="0.05" value="0.25" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Time Fee (per frame)</span>
+              <span id="valTime" class="mono text-sky-300">0.05</span>
+            </div>
+            <input id="slTime" type="range" min="0" max="0.5" step="0.01" value="0.05" class="w-full" />
+          </div>
+
+          <div class="pt-1 border-t border-slate-800/70">
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-amber-300 font-medium">Hover Bonus (per frame upright)</span>
+              <span id="valHover" class="mono text-amber-300">0.0</span>
+            </div>
+            <input id="slHover" type="range" min="0" max="1.5" step="0.1" value="0.0" class="w-full" />
+            <p class="text-[10px] text-slate-400 mt-1">Crank this up to see reward hacking: hovering earns more than finishing.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Brain -->
+      <div id="tab-brain" class="tab-pane hidden p-4 space-y-4">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Policy Network (8 → 12 → 4)</h3>
+            <span class="text-[10px] mono text-slate-400" id="paramCount">160 weights</span>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl overflow-hidden h-44 relative">
+            <canvas id="netCanvas" class="w-full h-full block"></canvas>
+          </div>
+          <p class="text-[10px] text-slate-400 mt-1.5">Blue lines push actions up; coral lines push actions down. Brightness shows weight strength as evolution adjusts the dials.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">Generations</div>
+            <div id="brGen" class="text-base font-semibold mono text-white">0</div>
+          </div>
+          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">Episodes Simulated</div>
+            <div id="brEps" class="text-base font-semibold mono text-white">0</div>
+          </div>
+          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">Exploration Noise</div>
+            <div id="brNoise" class="text-base font-semibold mono text-sky-300">0.45</div>
+          </div>
+          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">Last Outcome</div>
+            <div id="brLast" class="text-sm font-semibold text-slate-200 truncate">—</div>
+          </div>
+        </div>
+
+        <div class="space-y-2 border-t border-slate-800/80 pt-3">
+          <label class="flex items-center justify-between text-xs text-slate-300">
+            <span>Exploration Rate (mutation)</span>
+            <span id="valSigma" class="mono text-sky-300">0.35</span>
+          </label>
+          <input id="slSigma" type="range" min="0.05" max="0.80" step="0.05" value="0.35" class="w-full" />
+
+          <button id="btnSeedSmart" class="w-full mt-2 py-2 px-3 rounded-xl text-xs font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 transition">
+            Load Trained Pilot Preset
+          </button>
+          <p class="text-[10px] text-slate-500 leading-relaxed">
+            This trainer runs elitist neuroevolution (parallel rollouts per generation) on the exact same 8 inputs &amp; 4 actions from the guide—so it visibly improves right in your browser without waiting 20 minutes.
+          </p>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+  (() => {
+    // ---------------------------------------------------------
+    // 1. CATALOG: Objects / Models & Environments / Spaces
+    // ---------------------------------------------------------
+    const CRAFTS = [
+      {
+        id: 'rocket',
+        name: 'Lunar Rocket',
+        icon: '🚀',
+        desc: 'Tall lander with side RCS & legs',
+        twr: 2.15,
+        sideThrust: 7.2,
+        rotTorque: 5.2,
+        mass: 1.0,
+        dragMult: 1.0,
+        safeVy: 7.5,
+        safeVx: 5.5,
+        safeAngle: 0.42,
+        width: 3.6,
+        height: 4.8,
+        legs: true
+      },
+      {
+        id: 'drone',
+        name: 'Quadcopter Drone',
+        icon: '🚁',
+        desc: 'Agile X-frame with fast rotors',
+        twr: 2.45,
+        sideThrust: 9.8,
+        rotTorque: 7.8,
+        mass: 0.72,
+        dragMult: 1.35,
+        safeVy: 8.5,
+        safeVx: 6.5,
+        safeAngle: 0.50,
+        width: 4.6,
+        height: 2.4,
+        legs: true
+      },
+      {
+        id: 'rover',
+        name: 'Mars Hopper',
+        icon: '🚙',
+        desc: 'Heavy buggy, tough suspension',
+        twr: 1.95,
+        sideThrust: 6.2,
+        rotTorque: 4.4,
+        mass: 1.35,
+        dragMult: 0.9,
+        safeVy: 10.5,
+        safeVx: 7.5,
+        safeAngle: 0.56,
+        width: 5.0,
+        height: 3.2,
+        legs: true
+      },
+      {
+        id: 'pod',
+        name: 'Orbital Pod',
+        icon: '🛸',
+        desc: 'Spherical 4-way docking capsule',
+        twr: 2.05,
+        sideThrust: 8.8,
+        rotTorque: 6.5,
+        mass: 0.88,
+        dragMult: 1.05,
+        safeVy: 8.0,
+        safeVx: 6.5,
+        safeAngle: 0.65,
+        width: 3.8,
+        height: 3.4,
+        legs: false
+      },
+      {
+        id: 'glider',
+        name: 'Cargo Glider',
+        icon: '✈️',
+        desc: 'Winged craft with extra air lift',
+        twr: 1.85,
+        sideThrust: 7.8,
+        rotTorque: 5.8,
+        mass: 0.82,
+        dragMult: 1.75,
+        safeVy: 8.5,
+        safeVx: 7.5,
+        safeAngle: 0.48,
+        width: 5.8,
+        height: 2.6,
+        legs: true
+      },
+      {
+        id: 'humanoid',
+        name: 'Humanoid Robot',
+        icon: '🤖',
+        desc: '~350 joints / ~650 muscles (synergy sim)',
+        twr: 2.1,
+        sideThrust: 7.6,
+        rotTorque: 5.8,
+        mass: 0.96,
+        dragMult: 1.15,
+        safeVy: 8.2,
+        safeVx: 5.8,
+        safeAngle: 0.38,
+        width: 3.4,
+        height: 5.2,
+        legs: true
+      }
+    ];
+
+    const ENVS = [
+      {
+        id: 'moon',
+        name: 'Moon Spaceport',
+        icon: '🌑',
+        desc: 'Low gravity, vacuum, crater pad',
+        gravity: 2.4,
+        realG: 1.6,
+        wind: 0.0,
+        drag: 0.012,
+        mode: 'land',
+        padWidth: 18,
+        padY: 60,
+        skyTop: '#020617',
+        skyBot: '#0f172a',
+        groundColor: '#334155',
+        groundLine: '#64748b',
+        accent: '#38bdf8',
+        bob: false,
+        obstacles: []
+      },
+      {
+        id: 'earth',
+        name: 'Earth Helipad',
+        icon: '🏙️',
+        desc: 'Strong gravity, rooftop breeze',
+        gravity: 5.8,
+        realG: 9.8,
+        wind: 0.7,
+        drag: 0.032,
+        mode: 'land',
+        padWidth: 17,
+        padY: 58,
+        skyTop: '#0c1e3e',
+        skyBot: '#1e3a5f',
+        groundColor: '#1e293b',
+        groundLine: '#475569',
+        accent: '#facc15',
+        bob: false,
+        obstacles: []
+      },
+      {
+        id: 'mars',
+        name: 'Mars Canyon',
+        icon: '🪐',
+        desc: 'Dusty crosswinds, rocky mesas',
+        gravity: 3.6,
+        realG: 3.7,
+        wind: 1.4,
+        drag: 0.020,
+        mode: 'land',
+        padWidth: 17,
+        padY: 60,
+        skyTop: '#2b120c',
+        skyBot: '#6b2c1a',
+        groundColor: '#7c2d12',
+        groundLine: '#c2410c',
+        accent: '#fb923c',
+        bob: false,
+        obstacles: []
+      },
+      {
+        id: 'zerog',
+        name: 'Zero-G Asteroid Dock',
+        icon: '☄️',
+        desc: 'Micro-gravity, floating dock ring',
+        gravity: 0.28,
+        realG: 0.15,
+        wind: 0.0,
+        drag: 0.008,
+        mode: 'dock',
+        padWidth: 12,
+        padY: 36,
+        skyTop: '#03010f',
+        skyBot: '#11102a',
+        groundColor: '#1e1b4b',
+        groundLine: '#6366f1',
+        accent: '#a78bfa',
+        bob: false,
+        obstacles: [
+          { x: 26, y: 34, r: 4.2 },
+          { x: 74, y: 36, r: 4.6 },
+          { x: 50, y: 54, r: 3.8 }
+        ]
+      },
+      {
+        id: 'ocean',
+        name: 'Stormy Sea Rig',
+        icon: '🌊',
+        desc: 'Shifting gusts, bobbing ocean pad',
+        gravity: 5.0,
+        realG: 8.5,
+        wind: 1.9,
+        drag: 0.028,
+        mode: 'land',
+        padWidth: 18,
+        padY: 57,
+        skyTop: '#0b1929',
+        skyBot: '#16324f',
+        groundColor: '#0c4a6e',
+        groundLine: '#38bdf8',
+        accent: '#22d3ee',
+        bob: true,
+        obstacles: []
+      }
+    ];
+
+    const WORLD_W = 100;
+    const WORLD_H = 70;
+    const DT = 1 / 30;
+    const MAX_FRAMES = 320;
+
+    // ---------------------------------------------------------
+    // 2. AUDIO (Web Audio API synth, muted toggle)
+    // ---------------------------------------------------------
+    let audioCtx = null;
+    let isMuted = false;
+    function ensureAudio() {
+      if (isMuted) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+    function playTone(freq, dur, type = 'sine', vol = 0.08) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(vol, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + dur);
+    }
+
+    // ---------------------------------------------------------
+    // 3. STATE
+    // ---------------------------------------------------------
+    const state = {
+      craftId: 'rocket',
+      envId: 'moon',
+      training: false,
+      manual: false,
+      speed: 1,
+      showGhosts: true,
+      generation: 0,
+      episodes: 0,
+      sigma: 0.35,
+      rewards: {
+        dist: 1.0,
+        speed: 1.0,
+        tilt: 1.0,
+        fuel: 0.25,
+        time: 0.05,
+        hover: 0.0
+      },
+      historyBest: [],
+      historyAvg: [],
+      recentOutcomes: [],
+      lastOutcomeText: '—',
+      ghostPaths: [],
+      liveTrail: [],
+      particles: [],
+      stars: [],
+      rain: []
+    };
+
+    function getCraft() { return CRAFTS.find(c => c.id === state.craftId) || CRAFTS[0]; }
+    function getEnv() { return ENVS.find(e => e.id === state.envId) || ENVS[0]; }
+
+    // Seed background stars & rain
+    for (let i = 0; i < 65; i++) {
+      state.stars.push({
+        x: Math.random() * WORLD_W,
+        y: Math.random() * (WORLD_H - 12),
+        r: 0.12 + Math.random() * 0.22,
+        a: 0.3 + Math.random() * 0.7
+      });
+    }
+    for (let i = 0; i < 45; i++) {
+      state.rain.push({
+        x: Math.random() * WORLD_W,
+        y: Math.random() * WORLD_H,
+        l: 1.5 + Math.random() * 1.8,
+        s: 28 + Math.random() * 18
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 4. TINY NEURAL NETWORK (8 -> 12 -> 4, 160 weights)
+    // ---------------------------------------------------------
+    const IN_SIZE = 8;
+    const HID_SIZE = 12;
+    const OUT_SIZE = 4;
+    const NUM_WEIGHTS = IN_SIZE * HID_SIZE + HID_SIZE + HID_SIZE * OUT_SIZE + OUT_SIZE; // 96+12+48+4 = 160
+
+    function randNorm() {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function createRandomWeights() {
+      const w = new Float32Array(NUM_WEIGHTS);
+      for (let i = 0; i < NUM_WEIGHTS; i++) w[i] = randNorm() * 0.45;
+      return w;
+    }
+
+    function cloneWeights(w) {
+      return new Float32Array(w);
+    }
+
+    function mutateWeights(base, sigma) {
+      const w = new Float32Array(NUM_WEIGHTS);
+      for (let i = 0; i < NUM_WEIGHTS; i++) {
+        w[i] = base[i] + randNorm() * sigma;
+      }
+      return w;
+    }
+
+    function forward(w, obs, outProbs) {
+      const hidden = new Float32Array(HID_SIZE);
+      let idx = 0;
+      for (let h = 0; h < HID_SIZE; h++) {
+        let sum = 0;
+        for (let i = 0; i < IN_SIZE; i++) {
+          sum += w[idx++] * obs[i];
+        }
+        hidden[h] = sum;
+      }
+      for (let h = 0; h < HID_SIZE; h++) {
+        hidden[h] = Math.tanh(hidden[h] + w[idx++]);
+      }
+      const logits = new Float32Array(OUT_SIZE);
+      let maxL = -Infinity;
+      for (let o = 0; o < OUT_SIZE; o++) {
+        let sum = 0;
+        for (let h = 0; h < HID_SIZE; h++) {
+          sum += w[idx++] * hidden[h];
+        }
+        logits[o] = sum;
+      }
+      for (let o = 0; o < OUT_SIZE; o++) {
+        logits[o] += w[idx++];
+        if (logits[o] > maxL) maxL = logits[o];
+      }
+      let expSum = 0;
+      let bestAct = 0;
+      let bestVal = -Infinity;
+      for (let o = 0; o < OUT_SIZE; o++) {
+        const e = Math.exp(logits[o] - maxL);
+        outProbs[o] = e;
+        expSum += e;
+        if (logits[o] > bestVal) {
+          bestVal = logits[o];
+          bestAct = o;
+        }
+      }
+      for (let o = 0; o < OUT_SIZE; o++) outProbs[o] /= expSum;
+      return bestAct;
+    }
+
+    // Crafted heuristic pilot weights (actually encodes PD-like feedback in 8->12->4!)
+    function createSmartWeights() {
+      const w = new Float32Array(NUM_WEIGHTS);
+      // Hidden neurons map directly to useful features via tanh:
+      // h0: dx right (+)  -> want Left (act 1) or tilt left
+      // h1: vx right (+)  -> want Left (act 1)
+      // h2: dy below (+)  -> want Main (act 2)
+      // h3: vy down (+)   -> want Main (act 2)
+      // h4: angle right (+) -> want CCW (act 1)
+      // h5: angVel right (+) -> want CCW (act 1)
+      // h6: angle left (-)  -> want CW (act 3)
+      // h7: angVel left (-) -> want CW (act 3)
+      // h8: dx left (-)     -> want Right (act 3)
+      // h9: vx left (-)     -> want Right (act 3)
+      const W1 = (h, i, val) => { w[h * IN_SIZE + i] = val; };
+      const b1 = (h, val) => { w[IN_SIZE * HID_SIZE + h] = val; };
+      const W2 = (o, h, val) => { w[IN_SIZE * HID_SIZE + HID_SIZE + o * HID_SIZE + h] = val; };
+      const b2 = (o, val) => { w[IN_SIZE * HID_SIZE + HID_SIZE + OUT_SIZE * HID_SIZE + o] = val; };
+
+      // 0:dx, 1:dy, 2:vx, 3:vy, 4:angle, 5:angVel
+      W1(0, 0, 2.2);  // dx+
+      W1(1, 2, 2.6);  // vx+
+      W1(2, 1, 2.0);  // dy+ (below target)
+      W1(3, 3, 2.8);  // vy+ (falling down)
+      W1(4, 4, 3.2);  // tilted right
+      W1(5, 5, 2.6);  // spinning right
+      W1(6, 4, -3.2); // tilted left
+      W1(7, 5, -2.6); // spinning left
+      W1(8, 0, -2.2); // dx-
+      W1(9, 2, -2.6); // vx-
+      W1(10, 1, -1.6); // dy- (high above)
+      W1(11, 3, -1.8); // vy- (rising)
+      b1(3, 0.25);
+
+      // Action 0: Idle (slight baseline)
+      b2(0, 0.15);
+
+      // Action 1: Left engine (pushes left / turns CCW)
+      W2(1, 0, 1.4);
+      W2(1, 1, 2.0);
+      W2(1, 4, 2.6);
+      W2(1, 5, 1.9);
+
+      // Action 2: Main engine (pushes up)
+      W2(2, 2, 2.2);
+      W2(2, 3, 3.6);
+      W2(2, 10, -0.5);
+      W2(2, 11, -2.2);
+      b2(2, 0.45);
+
+      // Action 3: Right engine (pushes right / turns CW)
+      W2(3, 8, 1.4);
+      W2(3, 9, 2.0);
+      W2(3, 6, 2.6);
+      W2(3, 7, 1.9);
+
+      return w;
+    }
+
+    let brainWeights = createRandomWeights();
+    let bestEverScore = -Infinity;
+    let bestEverWeights = cloneWeights(brainWeights);
+
+    // ---------------------------------------------------------
+    // 5. SIMULATION PHYSICS & REWARD SHAPING
+    // ---------------------------------------------------------
+    function getTarget(env, t) {
+      let tx = 50;
+      let ty = env.padY;
+      if (env.bob) {
+        tx = 50 + Math.sin(t * 0.55) * 14;
+        ty = env.padY + Math.sin(t * 1.4) * 1.8;
+      }
+      return { x: tx, y: ty };
+    }
+
+    function makeSim(craft, env, seed = null) {
+      // slight random offset so AI learns to generalize
+      const r = seed === null ? (Math.random() - 0.5) : Math.sin(seed * 12.9898);
+      const startX = env.mode === 'dock' ? 50 + r * 32 : 50 + r * 30;
+      const startY = env.mode === 'dock' ? 14 : 11;
+      const startVx = r * -3.5;
+      return {
+        x: startX,
+        y: startY,
+        vx: startVx,
+        vy: 1.5,
+        angle: r * 0.22,
+        angVel: 0,
+        leftLeg: 0,
+        rightLeg: 0,
+        frame: 0,
+        time: 0,
+        score: 0,
+        prevShaping: null,
+        done: false,
+        outcome: 'flying', // landed, docked, crashed, out, timeout
+        lastAction: 0
+      };
+    }
+
+    function getObs(sim, env) {
+      const tgt = getTarget(env, sim.time);
+      return [
+        (sim.x - tgt.x) / 50,
+        (sim.y - tgt.y) / 50,
+        sim.vx / 20,
+        sim.vy / 20,
+        sim.angle / Math.PI,
+        sim.angVel / 5,
+        sim.leftLeg,
+        sim.rightLeg
+      ];
+    }
+
+    function computeShaping(sim, env) {
+      const tgt = getTarget(env, sim.time);
+      const dx = (sim.x - tgt.x) / 50;
+      const dy = (sim.y - tgt.y) / 50;
+      const dist = Math.hypot(dx, dy);
+      const spd = Math.hypot(sim.vx, sim.vy) / 20;
+      const tilt = Math.abs(sim.angle);
+      const r = state.rewards;
+      return (
+        -100 * r.dist * dist
+        - 100 * r.speed * spd
+        - 100 * r.tilt * tilt
+        + 10 * (sim.leftLeg + sim.rightLeg)
+      );
+    }
+
+    function stepSim(sim, action, craft, env, isVisual = false) {
+      if (sim.done) return 0;
+
+      sim.frame++;
+      sim.time += DT;
+      sim.lastAction = action;
+
+      const mainPower = env.gravity * craft.twr + 2.4;
+      let ax = 0;
+      let ay = env.gravity;
+
+      // Action effects
+      let fuelPenalty = 0;
+      if (action === 2) {
+        // Main upward thrust along craft axis
+        ax += Math.sin(sim.angle) * mainPower;
+        ay -= Math.cos(sim.angle) * mainPower;
+        fuelPenalty = state.rewards.fuel;
+      } else if (action === 1) {
+        // Left thruster (fires to right -> pushes left & gently rotates CCW)
+        ax -= craft.sideThrust;
+        sim.angVel -= craft.rotTorque * DT;
+        fuelPenalty = state.rewards.fuel * 0.15;
+      } else if (action === 3) {
+        // Right thruster
+        ax += craft.sideThrust;
+        sim.angVel += craft.rotTorque * DT;
+        fuelPenalty = state.rewards.fuel * 0.15;
+      }
+
+      // Auto-stabilizing subtle damping so crafts feel responsive & distinct
+      sim.angVel *= Math.pow(0.28, DT * craft.dragMult);
+
+      // Wind gusts
+      if (env.wind > 0) {
+        const gust = Math.sin(sim.time * 1.1) * 0.65 + Math.cos(sim.time * 2.3) * 0.35;
+        ax += (env.wind * gust) / craft.mass;
+      }
+
+      // Drag
+      const dragFactor = env.drag * craft.dragMult;
+      ax -= sim.vx * dragFactor * 4;
+      ay -= sim.vy * dragFactor * 4;
+
+      // Glider bonus lift when moving horizontally
+      if (craft.id === 'glider' && Math.abs(sim.vx) > 2) {
+        ay -= Math.min(2.6, Math.abs(sim.vx) * 0.22);
+      }
+
+      // Integrate
+      sim.vx += ax * DT;
+      sim.vy += ay * DT;
+      sim.x += sim.vx * DT;
+      sim.y += sim.vy * DT;
+      sim.angle += sim.angVel * DT;
+
+      // Keep angle wrapped [-pi, pi]
+      if (sim.angle > Math.PI) sim.angle -= Math.PI * 2;
+      if (sim.angle < -Math.PI) sim.angle += Math.PI * 2;
+
+      // Spawn exhaust particles on visual sim
+      if (isVisual && action !== 0) {
+        spawnThrusterParticles(sim, action, craft);
+      }
+
+      // Check obstacle collisions (e.g., Zero-G asteroids)
+      if (env.obstacles && env.obstacles.length > 0) {
+        for (const obs of env.obstacles) {
+          const d = Math.hypot(sim.x - obs.x, sim.y - obs.y);
+          if (d < obs.r + craft.height * 0.42) {
+            sim.done = true;
+            sim.outcome = 'crashed';
+            sim.score -= 100;
+            return -100;
+          }
+        }
+      }
+
+      const tgt = getTarget(env, sim.time);
+      let terminalReward = null;
+
+      // Check Docking mode vs Landing mode
+      if (env.mode === 'dock') {
+        const d = Math.hypot(sim.x - tgt.x, sim.y - tgt.y);
+        if (d < env.padWidth * 0.42) {
+          sim.leftLeg = 1;
+          sim.rightLeg = 1;
+          const speedMag = Math.hypot(sim.vx, sim.vy);
+          if (speedMag < craft.safeVy * 1.15) {
+            sim.done = true;
+            sim.outcome = 'docked';
+            terminalReward = 140;
+          } else {
+            sim.done = true;
+            sim.outcome = 'crashed';
+            terminalReward = -100;
+          }
+        }
+      } else {
+        const halfH = craft.height * 0.52;
+        const onPad = Math.abs(sim.x - tgt.x) <= env.padWidth * 0.55;
+        const groundY = onPad ? tgt.y : env.padY + 2.5;
+        if (sim.y + halfH >= groundY) {
+          sim.y = groundY - halfH;
+          sim.leftLeg = 1;
+          sim.rightLeg = 1;
+          const okSpeed = Math.abs(sim.vy) <= craft.safeVy && Math.abs(sim.vx) <= craft.safeVx;
+          const okAngle = Math.abs(sim.angle) <= craft.safeAngle;
+          sim.done = true;
+          if (onPad && okSpeed && okAngle) {
+            sim.outcome = 'landed';
+            terminalReward = 140;
+          } else {
+            sim.outcome = 'crashed';
+            terminalReward = -100;
+          }
+        }
+      }
+
+      // Out of bounds
+      if (!sim.done && (sim.x < -4 || sim.x > WORLD_W + 4 || sim.y < -8 || sim.y > WORLD_H + 5)) {
+        sim.done = true;
+        sim.outcome = 'out';
+        terminalReward = -110;
+      }
+
+      // Frame reward
+      let reward = 0;
+      if (terminalReward !== null) {
+        reward = terminalReward;
+      } else {
+        const shaping = computeShaping(sim, env);
+        if (sim.prevShaping !== null) {
+          reward += shaping - sim.prevShaping;
+        }
+        sim.prevShaping = shaping;
+        reward -= fuelPenalty;
+        reward -= state.rewards.time;
+
+        // Reward Hacking rule from Hari's guide!
+        // +1 per frame while upright & slow in mid-air
+        if (state.rewards.hover > 0) {
+          const upright = Math.abs(sim.angle) < 0.35;
+          const slow = Math.hypot(sim.vx, sim.vy) < 4.5;
+          const airborne = env.mode === 'dock'
+            ? Math.hypot(sim.x - tgt.x, sim.y - tgt.y) > 4
+            : sim.y < tgt.y - 6;
+          if (upright && slow && airborne) {
+            reward += state.rewards.hover;
+          }
+        }
+
+        if (sim.frame >= MAX_FRAMES) {
+          sim.done = true;
+          sim.outcome = 'timeout';
+          reward -= state.rewards.hover > 0.3 ? 0 : 25;
+        }
+      }
+
+      sim.score += reward;
+      return reward;
+    }
+
+    function spawnThrusterParticles(sim, action, craft) {
+      if (state.particles.length > 160) return;
+      if (action === 2) {
+        const bx = sim.x - Math.sin(sim.angle) * (craft.height * 0.55);
+        const by = sim.y + Math.cos(sim.angle) * (craft.height * 0.55);
+        state.particles.push({
+          x: bx + (Math.random() - 0.5) * 0.8,
+          y: by,
+          vx: sim.vx * 0.3 - Math.sin(sim.angle) * (10 + Math.random() * 5),
+          vy: sim.vy * 0.3 + Math.cos(sim.angle) * (10 + Math.random() * 5),
+          life: 0.35 + Math.random() * 0.2,
+          maxLife: 0.5,
+          r: 0.7 + Math.random() * 0.6,
+          color: Math.random() > 0.35 ? '#fbbf24' : '#f97316'
+        });
+      } else {
+        const dir = action === 1 ? 1 : -1;
+        state.particles.push({
+          x: sim.x + dir * (craft.width * 0.45),
+          y: sim.y,
+          vx: dir * (7 + Math.random() * 4),
+          vy: (Math.random() - 0.5) * 2,
+          life: 0.22,
+          maxLife: 0.22,
+          r: 0.45,
+          color: '#38bdf8'
+        });
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 6. FAST IN-BROWSER EVOLUTIONARY TRAINING
+    // ---------------------------------------------------------
+    function runRollout(weights, recordPath = false) {
+      const craft = getCraft();
+      const env = getEnv();
+      const sim = makeSim(craft, env);
+      const probs = new Float32Array(OUT_SIZE);
+      const path = recordPath ? [] : null;
+      while (!sim.done) {
+        const obs = getObs(sim, env);
+        const act = forward(weights, obs, probs);
+        stepSim(sim, act, craft, env, false);
+        if (recordPath && sim.frame % 3 === 0) {
+          path.push([sim.x, sim.y]);
+        }
+      }
+      return { score: sim.score, outcome: sim.outcome, path };
+    }
+
+    function runGeneration() {
+      const POP = 18;
+      const ELITE = 4;
+      const candidates = [];
+      const ghosts = [];
+
+      // Always keep current champion in pool
+      const baseEval1 = runRollout(brainWeights, true);
+      const baseEval2 = runRollout(brainWeights, false);
+      candidates.push({
+        w: brainWeights,
+        score: (baseEval1.score + baseEval2.score) / 2,
+        outcome: baseEval1.outcome
+      });
+      ghosts.push({ path: baseEval1.path, outcome: baseEval1.outcome });
+
+      for (let k = 1; k < POP; k++) {
+        const w = mutateWeights(brainWeights, state.sigma);
+        const r1 = runRollout(w, k <= 7);
+        const r2 = runRollout(w, false);
+        const avgS = (r1.score + r2.score) / 2;
+        candidates.push({ w, score: avgS, outcome: r1.outcome });
+        if (k <= 7 && r1.path) {
+          ghosts.push({ path: r1.path, outcome: r1.outcome });
+        }
+      }
+
+      state.episodes += POP * 2;
+      state.generation++;
+
+      candidates.sort((a, b) => b.score - a.score);
+
+      // Weighted average of top elites (OpenAI-ES / CEM style)
+      const nextW = new Float32Array(NUM_WEIGHTS);
+      const eliteWeights = [0.45, 0.25, 0.18, 0.12];
+      for (let e = 0; e < ELITE; e++) {
+        const cw = candidates[e].w;
+        const ew = eliteWeights[e];
+        for (let i = 0; i < NUM_WEIGHTS; i++) {
+          nextW[i] += cw[i] * ew;
+        }
+      }
+      brainWeights = nextW;
+
+      const genBest = candidates[0].score;
+      const genAvg = candidates.reduce((s, c) => s + c.score, 0) / POP;
+      state.historyBest.push(genBest);
+      state.historyAvg.push(genAvg);
+      if (state.historyBest.length > 90) {
+        state.historyBest.shift();
+        state.historyAvg.shift();
+      }
+
+      if (genBest > bestEverScore) {
+        bestEverScore = genBest;
+        bestEverWeights = cloneWeights(candidates[0].w);
+      }
+
+      state.ghostPaths = ghosts;
+      const successCount = candidates.filter(c => c.outcome === 'landed' || c.outcome === 'docked').length;
+      state.recentOutcomes.push(successCount / POP);
+      if (state.recentOutcomes.length > 8) state.recentOutcomes.shift();
+
+      drawChart();
+      drawNetwork();
+    }
+
+    // ---------------------------------------------------------
+    // 7. VISUAL SIM LOOP & RENDERING
+    // ---------------------------------------------------------
+    const simCanvas = document.getElementById('simCanvas');
+    const simCtx = simCanvas.getContext('2d');
+    const chartCanvas = document.getElementById('chartCanvas');
+    const chartCtx = chartCanvas.getContext('2d');
+    const netCanvas = document.getElementById('netCanvas');
+    const netCtx = netCanvas.getContext('2d');
+
+    let visualSim = makeSim(getCraft(), getEnv());
+    let liveProbs = new Float32Array(OUT_SIZE);
+    let pauseTimer = 0;
+    let keysDown = {};
+    let touchAction = 0;
+    let toastTimer = null;
+
+    function showToast(text, kind) {
+      const el = document.getElementById('outcomeToast');
+      el.textContent = text;
+      el.className = 'pointer-events-none transition-opacity duration-300 absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-semibold shadow-lg border opacity-100';
+      if (kind === 'good') {
+        el.classList.add('bg-emerald-500/20', 'border-emerald-400/60', 'text-emerald-200');
+      } else if (kind === 'hack') {
+        el.classList.add('bg-amber-500/20', 'border-amber-400/60', 'text-amber-200');
+      } else {
+        el.classList.add('bg-rose-500/20', 'border-rose-400/60', 'text-rose-200');
+      }
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 1200);
+    }
+
+    function resetVisualEpisode() {
+      visualSim = makeSim(getCraft(), getEnv());
+      state.liveTrail = [];
+      state.particles = [];
+      pauseTimer = 0;
+    }
+
+    function resizeCanvas(canvas, ctx) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(100, Math.floor(rect.width * dpr));
+      const h = Math.max(80, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: rect.width, h: rect.height };
+    }
+
+    function drawWorld(ctx, w, h, env, craft, sim) {
+      const sx = w / WORLD_W;
+      const sy = h / WORLD_H;
+
+      // Sky gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, env.skyTop);
+      sky.addColorStop(1, env.skyBot);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Stars for moon & zerog
+      if (env.id === 'moon' || env.id === 'zerog') {
+        for (const st of state.stars) {
+          ctx.fillStyle = `rgba(226, 232, 240, ${st.a})`;
+          ctx.beginPath();
+          ctx.arc(st.x * sx, st.y * sy, st.r * sx, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (env.id === 'moon') {
+          // Earth on horizon
+          const ex = w * 0.82, ey = h * 0.22, er = Math.min(w, h) * 0.085;
+          const eg = ctx.createRadialGradient(ex - er * 0.3, ey - er * 0.3, er * 0.1, ex, ey, er);
+          eg.addColorStop(0, '#60a5fa');
+          eg.addColorStop(0.65, '#1d4ed8');
+          eg.addColorStop(1, '#0f172a');
+          ctx.fillStyle = eg;
+          ctx.beginPath();
+          ctx.arc(ex, ey, er, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Nebula glow
+          const ng = ctx.createRadialGradient(w * 0.3, h * 0.4, 5, w * 0.3, h * 0.4, w * 0.45);
+          ng.addColorStop(0, 'rgba(139, 92, 246, 0.20)');
+          ng.addColorStop(1, 'rgba(139, 92, 246, 0)');
+          ctx.fillStyle = ng;
+          ctx.fillRect(0, 0, w, h);
+        }
+      }
+
+      // Earth city silhouette
+      if (env.id === 'earth') {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+        const towers = [4, 14, 24, 34, 68, 78, 88, 95];
+        const heights = [18, 25, 16, 22, 20, 27, 15, 21];
+        for (let i = 0; i < towers.length; i++) {
+          ctx.fillRect((towers[i] - 4) * sx, (env.padY - heights[i]) * sy, 7.5 * sx, (heights[i] + 15) * sy);
+        }
+      }
+
+      // Mars mesas
+      if (env.id === 'mars') {
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, 44 * sy);
+        ctx.lineTo(14 * sx, 44 * sy);
+        ctx.lineTo(20 * sx, 56 * sy);
+        ctx.lineTo(78 * sx, 56 * sy);
+        ctx.lineTo(84 * sx, 41 * sy);
+        ctx.lineTo(100 * sx, 41 * sy);
+        ctx.lineTo(100 * sx, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Rain / wind streaks
+      if (env.id === 'ocean' || env.id === 'mars') {
+        ctx.strokeStyle = env.id === 'ocean' ? 'rgba(148, 210, 255, 0.28)' : 'rgba(251, 146, 60, 0.22)';
+        ctx.lineWidth = 1;
+        for (const rn of state.rain) {
+          rn.y += rn.s * DT * 0.5;
+          rn.x += env.wind * 10 * DT;
+          if (rn.y > WORLD_H) { rn.y = 0; rn.x = Math.random() * WORLD_W; }
+          if (rn.x > WORLD_W) rn.x = 0;
+          if (rn.x < 0) rn.x = WORLD_W;
+          ctx.beginPath();
+          ctx.moveTo(rn.x * sx, rn.y * sy);
+          ctx.lineTo((rn.x + env.wind * 1.1) * sx, (rn.y + rn.l) * sy);
+          ctx.stroke();
+        }
+      }
+
+      // Target coordinates
+      const tgt = getTarget(env, sim.time);
+
+      // Zero-G Obstacles & Docking Ring
+      if (env.mode === 'dock') {
+        for (const obs of env.obstacles) {
+          ctx.fillStyle = '#334155';
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(obs.x * sx, obs.y * sy, obs.r * sx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        // Pulsing docking ring
+        const pulse = 1 + Math.sin(sim.time * 4) * 0.08;
+        ctx.save();
+        ctx.strokeStyle = env.accent;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(tgt.x * sx, tgt.y * sy, env.padWidth * 0.45 * sx * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(167, 139, 250, 0.14)';
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = '#ddd6fe';
+        ctx.font = '600 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DOCK ZONE', tgt.x * sx, (tgt.y - env.padWidth * 0.55) * sy);
+      } else {
+        // Ground surface
+        ctx.fillStyle = env.groundColor;
+        ctx.fillRect(0, (env.padY + 2.5) * sy, w, h - (env.padY + 2.5) * sy);
+        ctx.strokeStyle = env.groundLine;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, (env.padY + 2.5) * sy);
+        ctx.lineTo(w, (env.padY + 2.5) * sy);
+        ctx.stroke();
+
+        // Ocean waves
+        if (env.id === 'ocean') {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let x = 0; x <= WORLD_W; x += 2) {
+            const wy = env.padY + 2.5 + Math.sin(x * 0.25 + sim.time * 3) * 0.9;
+            if (x === 0) ctx.moveTo(x * sx, wy * sy);
+            else ctx.lineTo(x * sx, wy * sy);
+          }
+          ctx.stroke();
+        }
+
+        // Landing pad
+        const px = (tgt.x - env.padWidth / 2) * sx;
+        const pw = env.padWidth * sx;
+        const py = tgt.y * sy;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(px, py, pw, 2.5 * sy);
+        ctx.fillStyle = env.accent;
+        ctx.fillRect(px, py, pw, 3);
+
+        // Flags on pad ends
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px + 2, py);
+        ctx.lineTo(px + 2, py - 14);
+        ctx.moveTo(px + pw - 2, py);
+        ctx.lineTo(px + pw - 2, py - 14);
+        ctx.stroke();
+        ctx.fillStyle = env.accent;
+        ctx.fillRect(px + 2, py - 14, 10, 6);
+        ctx.fillRect(px + pw - 12, py - 14, 10, 6);
+      }
+
+      // Faint ghost trajectories from current generation
+      if (state.showGhosts && state.ghostPaths.length > 0) {
+        for (const g of state.ghostPaths) {
+          if (!g.path || g.path.length < 2) continue;
+          ctx.strokeStyle = g.outcome === 'landed' || g.outcome === 'docked'
+            ? 'rgba(52, 211, 153, 0.24)'
+            : 'rgba(148, 163, 184, 0.14)';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          g.path.forEach((pt, idx) => {
+            if (idx === 0) ctx.moveTo(pt[0] * sx, pt[1] * sy);
+            else ctx.lineTo(pt[0] * sx, pt[1] * sy);
+          });
+          ctx.stroke();
+        }
+      }
+
+      // Live trail
+      if (state.liveTrail.length > 1) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        state.liveTrail.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt[0] * sx, pt[1] * sy);
+          else ctx.lineTo(pt[0] * sx, pt[1] * sy);
+        });
+        ctx.stroke();
+      }
+
+      // Thruster particles
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx * DT;
+        p.y += p.vy * DT;
+        p.life -= DT;
+        if (p.life <= 0) {
+          state.particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x * sx, p.y * sy, p.r * sx, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Subtle guide line from craft to target
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(sim.x * sx, sim.y * sy);
+      ctx.lineTo(tgt.x * sx, tgt.y * sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw Craft
+      drawCraft(ctx, sim, craft, sx, sy);
+    }
+
+    function drawCraft(ctx, sim, craft, sx, sy) {
+      ctx.save();
+      ctx.translate(sim.x * sx, sim.y * sy);
+      ctx.rotate(sim.angle);
+      const cw = craft.width * sx;
+      const ch = craft.height * sy;
+
+      // Thruster glow
+      if (sim.lastAction === 2) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(-cw * 0.22, ch * 0.48);
+        ctx.lineTo(cw * 0.22, ch * 0.48);
+        ctx.lineTo(0, ch * (0.95 + Math.random() * 0.35));
+        ctx.closePath();
+        ctx.fill();
+      } else if (sim.lastAction === 1) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(cw * 0.45, -ch * 0.12);
+        ctx.lineTo(cw * 0.45, ch * 0.12);
+        ctx.lineTo(cw * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else if (sim.lastAction === 3) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(-cw * 0.45, -ch * 0.12);
+        ctx.lineTo(-cw * 0.45, ch * 0.12);
+        ctx.lineTo(-cw * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      if (craft.id === 'rocket') {
+        // Legs
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-cw * 0.28, ch * 0.25);
+        ctx.lineTo(-cw * 0.52, ch * 0.52);
+        ctx.moveTo(cw * 0.28, ch * 0.25);
+        ctx.lineTo(cw * 0.52, ch * 0.52);
+        ctx.stroke();
+        // Body
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(0, -ch * 0.55);
+        ctx.lineTo(cw * 0.36, ch * 0.05);
+        ctx.lineTo(cw * 0.32, ch * 0.42);
+        ctx.lineTo(-cw * 0.32, ch * 0.42);
+        ctx.lineTo(-cw * 0.36, ch * 0.05);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(0, -ch * 0.55);
+        ctx.lineTo(cw * 0.18, -ch * 0.25);
+        ctx.lineTo(-cw * 0.18, -ch * 0.25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(0, -ch * 0.02, cw * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (craft.id === 'drone') {
+        // Arms
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-cw * 0.48, -ch * 0.1);
+        ctx.lineTo(cw * 0.48, -ch * 0.1);
+        ctx.stroke();
+        // Spinning rotors
+        const spin = Math.sin(performance.now() * 0.06) * 0.18 + 0.28;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.fillRect((-0.48 - spin) * cw, -ch * 0.35, spin * 2 * cw, 3);
+        ctx.fillRect((0.48 - spin) * cw, -ch * 0.35, spin * 2 * cw, 3);
+        // Body hub
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(-cw * 0.26, -ch * 0.22, cw * 0.52, ch * 0.55, 5);
+        ctx.fill();
+        ctx.stroke();
+        // Skids
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-cw * 0.22, ch * 0.33);
+        ctx.lineTo(-cw * 0.32, ch * 0.55);
+        ctx.moveTo(cw * 0.22, ch * 0.33);
+        ctx.lineTo(cw * 0.32, ch * 0.55);
+        ctx.stroke();
+      } else if (craft.id === 'rover') {
+        // Body
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.roundRect(-cw * 0.42, -ch * 0.28, cw * 0.84, ch * 0.52, 4);
+        ctx.fill();
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(-cw * 0.36, -ch * 0.14, cw * 0.72, ch * 0.16);
+        // Mast camera
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-cw * 0.2, -ch * 0.28);
+        ctx.lineTo(-cw * 0.2, -ch * 0.52);
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-cw * 0.28, -ch * 0.56, cw * 0.18, ch * 0.12);
+        // Wheels
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.8;
+        for (const wx of [-0.32, 0, 0.32]) {
+          ctx.beginPath();
+          ctx.arc(wx * cw, ch * 0.34, ch * 0.20, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (craft.id === 'pod') {
+        ctx.fillStyle = '#c4b5fd';
+        ctx.beginPath();
+        ctx.arc(0, 0, cw * 0.40, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1e1b4b';
+        ctx.beginPath();
+        ctx.arc(0, -ch * 0.06, cw * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(-cw * 0.05, -ch * 0.11, cw * 0.06, 0, Math.PI * 2);
+        ctx.fill();
+        // Side pods
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(-cw * 0.5, -ch * 0.1, cw * 0.12, ch * 0.2);
+        ctx.fillRect(cw * 0.38, -ch * 0.1, cw * 0.12, ch * 0.2);
+      } else if (craft.id === 'humanoid') {
+        const swing = sim.leftLeg ? 0 : Math.sin(performance.now() * 0.012 + sim.vx) * (cw * 0.18);
+        const coreLoad = Math.min(1, Math.abs(sim.angle) * 1.4 + (sim.lastAction === 2 ? 0.45 : 0.12));
+        const legLoad = Math.min(1, (sim.lastAction === 2 ? 0.85 : 0.2) + Math.min(0.4, Math.abs(sim.vy) * 0.04));
+        const armLoad = Math.min(1, (sim.lastAction === 1 || sim.lastAction === 3 ? 0.9 : 0.15) + Math.abs(sim.angVel) * 0.25);
+
+        const mColor = (load) => `rgba(${Math.round(140 + 115 * load)}, ${Math.round(90 - 55 * load)}, ${Math.round(110 - 50 * load)}, ${0.55 + 0.45 * load})`;
+
+        const hipL = [-cw * 0.14, ch * 0.14];
+        const hipR = [cw * 0.14, ch * 0.14];
+        const kneeL = [-cw * 0.20 - swing * 0.35, ch * 0.33];
+        const kneeR = [cw * 0.20 + swing * 0.35, ch * 0.33];
+        const footL = [-cw * 0.25 - swing * 0.6, ch * 0.50];
+        const footR = [cw * 0.25 + swing * 0.6, ch * 0.50];
+        const armTilt = Math.max(-0.18, Math.min(0.18, -sim.angle * 0.55));
+        const shL = [-cw * 0.26, -ch * 0.15];
+        const shR = [cw * 0.26, -ch * 0.15];
+        const elL = [-cw * 0.44, ch * (-0.03 + armTilt * 0.6)];
+        const elR = [cw * 0.44, ch * (-0.03 - armTilt * 0.6)];
+        const haL = [-cw * 0.58, ch * (0.09 + armTilt)];
+        const haR = [cw * 0.58, ch * (0.09 - armTilt)];
+
+        // Muscle fibers (legs: quads/calves)
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = mColor(legLoad);
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(hipL[0], hipL[1]); ctx.lineTo(kneeL[0], kneeL[1]); ctx.lineTo(footL[0], footL[1]);
+        ctx.moveTo(hipR[0], hipR[1]); ctx.lineTo(kneeR[0], kneeR[1]); ctx.lineTo(footR[0], footR[1]);
+        ctx.stroke();
+
+        // Skeletal bone core (legs)
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(hipL[0], hipL[1]); ctx.lineTo(kneeL[0], kneeL[1]); ctx.lineTo(footL[0], footL[1]);
+        ctx.moveTo(hipR[0], hipR[1]); ctx.lineTo(kneeR[0], kneeR[1]); ctx.lineTo(footR[0], footR[1]);
+        ctx.stroke();
+
+        // Torso musculature (abs/chest/obliques)
+        ctx.fillStyle = mColor(coreLoad);
+        ctx.beginPath();
+        ctx.roundRect(-cw * 0.26, -ch * 0.18, cw * 0.52, ch * 0.34, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -ch * 0.17); ctx.lineTo(0, ch * 0.14); // spine line
+        ctx.moveTo(-cw * 0.22, -ch * 0.08); ctx.lineTo(cw * 0.22, -ch * 0.08);
+        ctx.moveTo(-cw * 0.18, ch * 0.02); ctx.lineTo(cw * 0.18, ch * 0.02);
+        ctx.stroke();
+
+        // Arms (delts/biceps/forearms)
+        ctx.strokeStyle = mColor(armLoad);
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.moveTo(shL[0], shL[1]); ctx.lineTo(elL[0], elL[1]); ctx.lineTo(haL[0], haL[1]);
+        ctx.moveTo(shR[0], shR[1]); ctx.lineTo(elR[0], elR[1]); ctx.lineTo(haR[0], haR[1]);
+        ctx.stroke();
+
+        // Joint nodes (major landmarks)
+        ctx.fillStyle = '#38bdf8';
+        for (const pt of [shL, shR, elL, elR, hipL, hipR, kneeL, kneeR, footL, footR]) {
+          ctx.beginPath();
+          ctx.arc(pt[0], pt[1], Math.max(1.8, cw * 0.065), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Head / cranium
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(0, -ch * 0.33, cw * 0.20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-cw * 0.14, -ch * 0.38, cw * 0.28, ch * 0.08);
+        ctx.fillStyle = '#fb7185';
+        ctx.fillRect(-cw * 0.10, -ch * 0.36, cw * 0.20, ch * 0.04);
+      } else {
+        // Glider
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(0, -ch * 0.42);
+        ctx.lineTo(cw * 0.56, ch * 0.18);
+        ctx.lineTo(cw * 0.18, ch * 0.28);
+        ctx.lineTo(-cw * 0.18, ch * 0.28);
+        ctx.lineTo(-cw * 0.56, ch * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(0, -ch * 0.42);
+        ctx.lineTo(cw * 0.16, ch * 0.28);
+        ctx.lineTo(-cw * 0.16, ch * 0.28);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawChart() {
+      const { w, h } = resizeCanvas(chartCanvas, chartCtx);
+      chartCtx.clearRect(0, 0, w, h);
+
+      const best = state.historyBest;
+      const avg = state.historyAvg;
+
+      // Grid lines
+      chartCtx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      chartCtx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        chartCtx.beginPath();
+        chartCtx.moveTo(0, y);
+        chartCtx.lineTo(w, y);
+        chartCtx.stroke();
+      }
+
+      const minY = -220;
+      const maxY = 300;
+      const mapY = val => {
+        const c = Math.max(minY, Math.min(maxY, val));
+        return h - ((c - minY) / (maxY - minY)) * (h - 14) - 7;
+      };
+
+      // Goal line (+180)
+      const gy = mapY(180);
+      chartCtx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+      chartCtx.setLineDash([4, 4]);
+      chartCtx.beginPath();
+      chartCtx.moveTo(0, gy);
+      chartCtx.lineTo(w, gy);
+      chartCtx.stroke();
+      chartCtx.setLineDash([]);
+
+      if (best.length < 2) {
+        chartCtx.fillStyle = '#64748b';
+        chartCtx.font = '500 11px Inter, sans-serif';
+        chartCtx.textAlign = 'center';
+        chartCtx.fillText('Click "Train AI" to see learning curve', w / 2, h / 2);
+        return;
+      }
+
+      const stepX = w / Math.max(1, best.length - 1);
+
+      // Best line
+      chartCtx.strokeStyle = '#38bdf8';
+      chartCtx.lineWidth = 2;
+      chartCtx.beginPath();
+      best.forEach((v, i) => {
+        const x = i * stepX;
+        const y = mapY(v);
+        if (i === 0) chartCtx.moveTo(x, y);
+        else chartCtx.lineTo(x, y);
+      });
+      chartCtx.stroke();
+
+      // Avg line
+      chartCtx.strokeStyle = '#34d399';
+      chartCtx.lineWidth = 2;
+      chartCtx.beginPath();
+      avg.forEach((v, i) => {
+        const x = i * stepX;
+        const y = mapY(v);
+        if (i === 0) chartCtx.moveTo(x, y);
+        else chartCtx.lineTo(x, y);
+      });
+      chartCtx.stroke();
+    }
+
+    function drawNetwork() {
+      if (netCanvas.offsetParent === null) return; // hidden tab
+      const { w, h } = resizeCanvas(netCanvas, netCtx);
+      netCtx.clearRect(0, 0, w, h);
+
+      const xIn = w * 0.14;
+      const xHid = w * 0.50;
+      const xOut = w * 0.86;
+
+      const nodePos = (layerSize, idx, x) => {
+        const pad = 14;
+        const step = (h - pad * 2) / Math.max(1, layerSize - 1);
+        return { x, y: pad + idx * step };
+      };
+
+      // Draw IN -> HID edges
+      let idx = 0;
+      for (let hi = 0; hi < HID_SIZE; hi++) {
+        for (let ii = 0; ii < IN_SIZE; ii++) {
+          const wt = brainWeights[idx++];
+          const mag = Math.min(1, Math.abs(wt) / 2.2);
+          if (mag < 0.08) continue;
+          const p1 = nodePos(IN_SIZE, ii, xIn);
+          const p2 = nodePos(HID_SIZE, hi, xHid);
+          netCtx.strokeStyle = wt >= 0
+            ? `rgba(56, 189, 248, ${mag * 0.7})`
+            : `rgba(251, 113, 133, ${mag * 0.7})`;
+          netCtx.lineWidth = 0.6 + mag * 1.4;
+          netCtx.beginPath();
+          netCtx.moveTo(p1.x, p1.y);
+          netCtx.lineTo(p2.x, p2.y);
+          netCtx.stroke();
+        }
+      }
+
+      // Skip biases
+      idx += HID_SIZE;
+
+      // Draw HID -> OUT edges
+      for (let oi = 0; oi < OUT_SIZE; oi++) {
+        for (let hi = 0; hi < HID_SIZE; hi++) {
+          const wt = brainWeights[idx++];
+          const mag = Math.min(1, Math.abs(wt) / 2.2);
+          if (mag < 0.08) continue;
+          const p1 = nodePos(HID_SIZE, hi, xHid);
+          const p2 = nodePos(OUT_SIZE, oi, xOut);
+          netCtx.strokeStyle = wt >= 0
+            ? `rgba(56, 189, 248, ${mag * 0.8})`
+            : `rgba(251, 113, 133, ${mag * 0.8})`;
+          netCtx.lineWidth = 0.7 + mag * 1.6;
+          netCtx.beginPath();
+          netCtx.moveTo(p1.x, p1.y);
+          netCtx.lineTo(p2.x, p2.y);
+          netCtx.stroke();
+        }
+      }
+
+      // Nodes
+      for (let i = 0; i < IN_SIZE; i++) {
+        const p = nodePos(IN_SIZE, i, xIn);
+        netCtx.fillStyle = '#38bdf8';
+        netCtx.beginPath();
+        netCtx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        netCtx.fill();
+      }
+      for (let i = 0; i < HID_SIZE; i++) {
+        const p = nodePos(HID_SIZE, i, xHid);
+        netCtx.fillStyle = '#cbd5e1';
+        netCtx.beginPath();
+        netCtx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+        netCtx.fill();
+      }
+      const outLabels = ['Idle', 'Left', 'Main', 'Right'];
+      netCtx.font = '500 9px JetBrains Mono, monospace';
+      netCtx.textAlign = 'left';
+      for (let i = 0; i < OUT_SIZE; i++) {
+        const p = nodePos(OUT_SIZE, i, xOut);
+        netCtx.fillStyle = i === 2 ? '#fbbf24' : '#34d399';
+        netCtx.beginPath();
+        netCtx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+        netCtx.fill();
+        netCtx.fillStyle = '#cbd5e1';
+        netCtx.fillText(outLabels[i], p.x + 8, p.y + 3);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 8. UI RENDER & BINDINGS
+    // ---------------------------------------------------------
+    const OBS_LABELS = [
+      '1. dx (left/right)',
+      '2. dy (height)',
+      '3. vx (sideways)',
+      '4. vy (up/down)',
+      '5. tilt (rad)',
+      '6. spin rate',
+      '7. left sensor',
+      '8. right sensor'
+    ];
+
+    function buildObsGrid() {
+      const grid = document.getElementById('obsGrid');
+      grid.innerHTML = OBS_LABELS.map((lbl, i) => `
+        <div class="flex items-center justify-between px-2 py-1 rounded bg-slate-900/70 border border-slate-800/60">
+          <span class="text-slate-400 truncate pr-1">${lbl}</span>
+          <span id="obsVal${i}" class="text-slate-100 font-medium">0.00</span>
+        </div>
+      `).join('');
+    }
+
+    function updateTelemetry(obs) {
+      for (let i = 0; i < 8; i++) {
+        const el = document.getElementById(`obsVal${i}`);
+        if (el) el.textContent = i >= 6 ? String(obs[i]) : obs[i].toFixed(2);
+      }
+      const names = ['Coast / Idle', 'Left Engine', 'Main Engine', 'Right Engine'];
+      document.getElementById('actionName').textContent = names[visualSim.lastAction] || 'Idle';
+      for (let a = 0; a < 4; a++) {
+        const bar = document.getElementById(`bar${a}`);
+        if (bar) bar.style.width = `${Math.round((liveProbs[a] || 0) * 100)}%`;
+      }
+      document.getElementById('hudGen').textContent = state.generation;
+      document.getElementById('hudFrame').textContent = visualSim.frame;
+      document.getElementById('hudScore').textContent = visualSim.score.toFixed(1);
+
+      const brGen = document.getElementById('brGen');
+      if (brGen) {
+        brGen.textContent = state.generation;
+        document.getElementById('brEps').textContent = state.episodes;
+        document.getElementById('brNoise').textContent = state.sigma.toFixed(2);
+        document.getElementById('brLast').textContent = state.lastOutcomeText;
+      }
+
+      if (state.historyBest.length > 0) {
+        document.getElementById('statBest').textContent = Math.max(...state.historyBest).toFixed(0);
+        const recent = state.historyAvg.slice(-6);
+        const avgVal = recent.reduce((a, b) => a + b, 0) / recent.length;
+        document.getElementById('statAvg').textContent = avgVal.toFixed(0);
+      } else {
+        document.getElementById('statBest').textContent = '—';
+        document.getElementById('statAvg').textContent = '—';
+      }
+
+      const sr = state.recentOutcomes.length
+        ? Math.round((state.recentOutcomes.reduce((a, b) => a + b, 0) / state.recentOutcomes.length) * 100)
+        : 0;
+      document.getElementById('landRateBadge').textContent = `Success: ${sr}%`;
+
+      const bioHud = document.getElementById('bioHud');
+      if (bioHud) {
+        if (state.craftId === 'humanoid') {
+          bioHud.classList.remove('hidden');
+          const corePct = Math.round(Math.min(1, Math.abs(visualSim.angle) * 1.4 + (visualSim.lastAction === 2 ? 0.45 : 0.12)) * 100);
+          const legsPct = Math.round(Math.min(1, (visualSim.lastAction === 2 ? 0.85 : 0.2) + Math.min(0.4, Math.abs(visualSim.vy) * 0.04)) * 100);
+          const armsPct = Math.round(Math.min(1, (visualSim.lastAction === 1 || visualSim.lastAction === 3 ? 0.9 : 0.15) + Math.abs(visualSim.angVel) * 0.25) * 100);
+          document.getElementById('bioCore').textContent = `${corePct}%`;
+          document.getElementById('bioLegs').textContent = `${legsPct}%`;
+          document.getElementById('bioArms').textContent = `${armsPct}%`;
+        } else {
+          bioHud.classList.add('hidden');
+        }
+      }
+    }
+
+    function renderSelectors() {
+      const craftList = document.getElementById('craftList');
+      craftList.innerHTML = CRAFTS.map(c => `
+        <button data-craft="${c.id}" class="craft-btn text-left px-3 py-2 rounded-xl border transition flex items-center gap-2.5 ${c.id === state.craftId ? 'chip-active' : 'chip-idle'}">
+          <span class="text-lg leading-none">${c.icon}</span>
+          <div class="min-w-0">
+            <div class="text-xs font-semibold leading-tight">${c.name}</div>
+            <div class="text-[10px] opacity-75 truncate">${c.desc}</div>
+          </div>
+        </button>
+      `).join('');
+
+      const envList = document.getElementById('envList');
+      envList.innerHTML = ENVS.map(e => `
+        <button data-env="${e.id}" class="env-btn text-left px-3 py-2 rounded-xl border transition flex items-center gap-2.5 ${e.id === state.envId ? 'chip-active' : 'chip-idle'}">
+          <span class="text-lg leading-none">${e.icon}</span>
+          <div class="min-w-0">
+            <div class="text-xs font-semibold leading-tight">${e.name}</div>
+            <div class="text-[10px] opacity-75 truncate">${e.desc}</div>
+          </div>
+        </button>
+      `).join('');
+
+      const craft = getCraft();
+      const env = getEnv();
+      document.getElementById('activeComboLabel').textContent = `${craft.name} · ${env.name}`;
+      document.getElementById('envStatG').textContent = `${env.realG} m/s²`;
+      document.getElementById('envStatW').textContent = env.wind.toFixed(1);
+      document.getElementById('envStatD').textContent = env.drag.toFixed(3);
+
+      document.querySelectorAll('.craft-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.craftId = btn.dataset.craft;
+          resetStatsForNewCombo();
+          renderSelectors();
+          resetVisualEpisode();
+          playTone(420, 0.08, 'triangle', 0.05);
+        });
+      });
+
+      document.querySelectorAll('.env-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.envId = btn.dataset.env;
+          resetStatsForNewCombo();
+          renderSelectors();
+          resetVisualEpisode();
+          playTone(520, 0.08, 'triangle', 0.05);
+        });
+      });
+    }
+
+    function resetStatsForNewCombo() {
+      state.historyBest = [];
+      state.historyAvg = [];
+      state.recentOutcomes = [];
+      state.ghostPaths = [];
+      bestEverScore = -Infinity;
+      drawChart();
+    }
+
+    function syncRewardSliders() {
+      const r = state.rewards;
+      const map = [
+        ['slDist', 'valDist', r.dist, 1],
+        ['slSpeed', 'valSpeed', r.speed, 1],
+        ['slTilt', 'valTilt', r.tilt, 1],
+        ['slFuel', 'valFuel', r.fuel, 2],
+        ['slTime', 'valTime', r.time, 2],
+        ['slHover', 'valHover', r.hover, 1]
+      ];
+      for (const [sid, vid, val, dec] of map) {
+        document.getElementById(sid).value = val;
+        document.getElementById(vid).textContent = val.toFixed(dec);
+      }
+      const hack = document.getElementById('hackBanner');
+      if (r.hover >= 0.5) hack.classList.remove('hidden');
+      else hack.classList.add('hidden');
+    }
+
+    function bindControls() {
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.remove('tab-active');
+            b.classList.add('tab-idle');
+          });
+          btn.classList.add('tab-active');
+          btn.classList.remove('tab-idle');
+          document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+          document.getElementById(`tab-${target}`).classList.remove('hidden');
+          if (target === 'brain') drawNetwork();
+        });
+      });
+
+      // Train toggle
+      const btnTrain = document.getElementById('btnTrain');
+      btnTrain.addEventListener('click', () => {
+        ensureAudio();
+        state.training = !state.training;
+        if (state.training) state.manual = false;
+        updateModeButtons();
+        playTone(state.training ? 540 : 320, 0.1, 'sine', 0.05);
+      });
+
+      // Speed selector
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.speed = Number(btn.dataset.speed);
+          document.querySelectorAll('.speed-btn').forEach(b => {
+            b.classList.remove('bg-slate-700', 'text-white');
+            b.classList.add('text-slate-400');
+          });
+          btn.classList.add('bg-slate-700', 'text-white');
+          btn.classList.remove('text-slate-400');
+        });
+      });
+
+      // Manual toggle
+      document.getElementById('btnManual').addEventListener('click', () => {
+        ensureAudio();
+        state.manual = !state.manual;
+        if (state.manual) state.training = false;
+        updateModeButtons();
+        resetVisualEpisode();
+      });
+
+      // Reset Brain
+      document.getElementById('btnResetBrain').addEventListener('click', () => {
+        brainWeights = createRandomWeights();
+        bestEverWeights = cloneWeights(brainWeights);
+        bestEverScore = -Infinity;
+        state.generation = 0;
+        state.episodes = 0;
+        resetStatsForNewCombo();
+        resetVisualEpisode();
+        drawNetwork();
+        showToast('Brain randomized', 'bad');
+      });
+
+      // Mute
+      document.getElementById('btnMute').addEventListener('click', (e) => {
+        isMuted = !isMuted;
+        e.currentTarget.textContent = isMuted ? '🔇' : '🔊';
+      });
+
+      // Ghosts toggle
+      document.getElementById('btnToggleGhosts').addEventListener('click', (e) => {
+        state.showGhosts = !state.showGhosts;
+        e.currentTarget.textContent = `Ghosts: ${state.showGhosts ? 'ON' : 'OFF'}`;
+      });
+
+      // Load trained preset
+      document.getElementById('btnSeedSmart').addEventListener('click', () => {
+        brainWeights = createSmartWeights();
+        bestEverWeights = cloneWeights(brainWeights);
+        resetVisualEpisode();
+        drawNetwork();
+        showToast('Loaded trained pilot preset!', 'good');
+        playTone(660, 0.14, 'triangle', 0.06);
+      });
+
+      // Reward sliders
+      const bindSlider = (id, key, valId, dec) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          const v = Number(e.target.value);
+          state.rewards[key] = v;
+          document.getElementById(valId).textContent = v.toFixed(dec);
+          const hack = document.getElementById('hackBanner');
+          if (state.rewards.hover >= 0.5) hack.classList.remove('hidden');
+          else hack.classList.add('hidden');
+        });
+      };
+      bindSlider('slDist', 'dist', 'valDist', 1);
+      bindSlider('slSpeed', 'speed', 'valSpeed', 1);
+      bindSlider('slTilt', 'tilt', 'valTilt', 1);
+      bindSlider('slFuel', 'fuel', 'valFuel', 2);
+      bindSlider('slTime', 'time', 'valTime', 2);
+      bindSlider('slHover', 'hover', 'valHover', 1);
+
+      document.getElementById('slSigma').addEventListener('input', (e) => {
+        state.sigma = Number(e.target.value);
+        document.getElementById('valSigma').textContent = state.sigma.toFixed(2);
+      });
+
+      // Presets
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.preset;
+          if (p === 'balanced') {
+            state.rewards = { dist: 1.0, speed: 1.0, tilt: 1.0, fuel: 0.25, time: 0.05, hover: 0.0 };
+            showToast('Balanced reward loaded', 'good');
+          } else if (p === 'hoverhack') {
+            state.rewards = { dist: 0.4, speed: 0.8, tilt: 0.9, fuel: 0.15, time: 0.0, hover: 1.0 };
+            showToast('Hover reward hack active!', 'hack');
+          } else if (p === 'speedrun') {
+            state.rewards = { dist: 1.4, speed: 0.5, tilt: 0.6, fuel: 0.05, time: 0.30, hover: 0.0 };
+            showToast('Speedrunner reward loaded', 'good');
+          }
+          syncRewardSliders();
+        });
+      });
+
+      // Keyboard controls for Manual Mode
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowLeft', 'ArrowRight', 'Space', ' '].includes(e.key)) {
+          if (state.manual) e.preventDefault();
+        }
+        keysDown[e.key] = true;
+      });
+      window.addEventListener('keyup', (e) => { keysDown[e.key] = false; });
+
+      // Touch buttons for Manual Mode
+      document.querySelectorAll('.manual-btn').forEach(btn => {
+        const act = Number(btn.dataset.act);
+        const start = (e) => { e.preventDefault(); ensureAudio(); touchAction = act; };
+        const end = () => { if (touchAction === act) touchAction = 0; };
+        btn.addEventListener('mousedown', start);
+        btn.addEventListener('touchstart', start, { passive: false });
+        window.addEventListener('mouseup', end);
+        window.addEventListener('touchend', end);
+      });
+    }
+
+    function updateModeButtons() {
+      const btnTrain = document.getElementById('btnTrain');
+      const btnTrainIcon = document.getElementById('btnTrainIcon');
+      const btnTrainText = document.getElementById('btnTrainText');
+      const btnManual = document.getElementById('btnManual');
+      const manualCtrls = document.getElementById('manualControls');
+      const badge = document.getElementById('statusBadge');
+
+      if (state.training) {
+        btnTrain.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 transition flex items-center gap-1.5 shadow-sm';
+        btnTrainIcon.textContent = '⏸';
+        btnTrainText.textContent = 'Pause';
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/40';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>Training';
+      } else {
+        btnTrain.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition flex items-center gap-1.5 shadow-sm';
+        btnTrainIcon.textContent = '▶';
+        btnTrainText.textContent = 'Train AI';
+        if (state.manual) {
+          badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-500/20 text-violet-200 border border-violet-400/40';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-violet-300"></span>Manual Play';
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Demo Flying';
+        }
+      }
+
+      if (state.manual) {
+        btnManual.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-violet-500 text-white border border-violet-400 transition';
+        manualCtrls.classList.remove('hidden');
+      } else {
+        btnManual.className = 'px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition';
+        manualCtrls.classList.add('hidden');
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 9. MAIN LOOP
+    // ---------------------------------------------------------
+    let frameCounter = 0;
+    function tick() {
+      const craft = getCraft();
+      const env = getEnv();
+
+      // Background evolutionary generations when training
+      if (state.training) {
+        const gensPerTick = state.speed === 20 ? 2 : (state.speed === 5 && frameCounter % 3 === 0 ? 1 : (frameCounter % 18 === 0 ? 1 : 0));
+        for (let g = 0; g < gensPerTick; g++) {
+          runGeneration();
+        }
+      }
+
+      // Advance visual episode
+      const obs = getObs(visualSim, env);
+      if (pauseTimer > 0) {
+        pauseTimer--;
+        if (pauseTimer === 0) resetVisualEpisode();
+      } else {
+        let act = 0;
+        if (state.manual) {
+          if (touchAction) act = touchAction;
+          else if (keysDown['ArrowUp'] || keysDown['w'] || keysDown['W'] || keysDown[' ']) act = 2;
+          else if (keysDown['ArrowLeft'] || keysDown['a'] || keysDown['A']) act = 1;
+          else if (keysDown['ArrowRight'] || keysDown['d'] || keysDown['D']) act = 3;
+          liveProbs.fill(0);
+          liveProbs[act] = 1;
+        } else {
+          act = forward(brainWeights, obs, liveProbs);
+        }
+
+        const simSteps = state.manual ? 1 : Math.min(2, state.speed === 20 ? 2 : 1);
+        for (let s = 0; s < simSteps; s++) {
+          if (!visualSim.done) {
+            stepSim(visualSim, act, craft, env, true);
+            if (visualSim.frame % 2 === 0) {
+              state.liveTrail.push([visualSim.x, visualSim.y]);
+              if (state.liveTrail.length > 100) state.liveTrail.shift();
+            }
+          }
+        }
+
+        if (visualSim.done) {
+          pauseTimer = state.speed === 20 ? 18 : 38;
+          const out = visualSim.outcome;
+          state.lastOutcomeText = out.toUpperCase();
+          if (out === 'landed' || out === 'docked') {
+            showToast(out === 'docked' ? `Docked! +${visualSim.score.toFixed(0)}` : `Landed! +${visualSim.score.toFixed(0)}`, 'good');
+            playTone(523, 0.12, 'triangle', 0.06);
+            setTimeout(() => playTone(659, 0.18, 'triangle', 0.06), 90);
+          } else if (out === 'timeout') {
+            showToast(state.rewards.hover >= 0.5 ? `Hovered forever! (${visualSim.score.toFixed(0)})` : 'Timed out', state.rewards.hover >= 0.5 ? 'hack' : 'bad');
+          } else {
+            showToast(`Crashed (${visualSim.score.toFixed(0)})`, 'bad');
+            playTone(130, 0.22, 'sawtooth', 0.05);
+          }
+        }
+      }
+
+      // Render simulation canvas
+      const { w, h } = resizeCanvas(simCanvas, simCtx);
+      drawWorld(simCtx, w, h, env, craft, visualSim);
+
+      // Update telemetry every 2 frames
+      if (frameCounter % 2 === 0) {
+        updateTelemetry(obs);
+      }
+
+      frameCounter++;
+      requestAnimationFrame(tick);
+    }
+
+    // Boot
+    window.addEventListener('resize', () => {
+      drawChart();
+      drawNetwork();
+    });
+
+    window.addEventListener('load', () => {
+      buildObsGrid();
+      renderSelectors();
+      syncRewardSliders();
+      bindControls();
+      updateModeButtons();
+      drawChart();
+      drawNetwork();
+      requestAnimationFrame(tick);
+    });
+  })();
+  </script>
+</body>
+</html>
