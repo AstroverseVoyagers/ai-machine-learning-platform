@@ -1,0 +1,65 @@
+name: Train Humanoid-82 (Sim-to-Real)
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Curriculum stage (1=Lab, 2=Noisy+Pushes, 3=Full Sim-to-Real)"
+        required: false
+        default: "3"
+      steps:
+        description: "Timesteps to train this run"
+        required: false
+        default: "50000"
+  schedule:
+    # Runs automatically every 6 hours
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install headless rendering & RL packages
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y libosmesa6-dev libgl1-mesa-glx libglfw3
+          pip install -q "gymnasium[mujoco]" stable-baselines3 moviepy
+
+      - name: Run Sim-to-Real training chunk
+        env:
+          MUJOCO_GL: osmesa
+          STAGE: ${{ github.event.inputs.stage || '3' }}
+          STEPS: ${{ github.event.inputs.steps || '50000' }}
+        run: |
+          python - << 'EOF'
+          import os
+          from real_world_env import train_sim2real
+          stage = int(os.environ.get("STAGE", "3"))
+          steps = int(os.environ.get("STEPS", "50000"))
+          train_sim2real(stage=stage, total_steps=steps, save_every=25000)
+          EOF
+
+      - name: Commit updated checkpoint & live progress JSON
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add training_progress.json models/humanoid_sim2real_latest.zip || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update Humanoid-82 training_progress.json [skip ci]"
+            git push
+          else
+            echo "No new changes to commit."
+          fi
