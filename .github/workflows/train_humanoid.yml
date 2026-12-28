@@ -35,7 +35,7 @@ jobs:
       - name: Install headless rendering & RL packages
         run: |
           sudo apt-get -qq update
-          sudo apt-get -qq install -y libosmesa6-dev libgl1-mesa-glx libglfw3
+          sudo apt-get -qq install -y libosmesa6-dev libgl1 libglfw3
           pip install -q "gymnasium[mujoco]" stable-baselines3 moviepy "imageio[ffmpeg]"
 
       - name: Run Sim-to-Real training chunk
