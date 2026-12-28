@@ -1,0 +1,101 @@
+{
+  "model_name": "Humanoid-82",
+  "env_id": "Humanoid-v5",
+  "platform": "Kaggle GPU T4 x2",
+  "status": "complete",
+  "total_timesteps": 1001472,
+  "target_timesteps": 1000000,
+  "ep_rew_mean": 430.99,
+  "best_reward": 444.71,
+  "eval_score_10ep": 591.62,
+  "elapsed_minutes": 42.84,
+  "latest_checkpoint": "checkpoints/humanoid82_950000_steps.zip",
+  "updated_at": "2026-12-27 11:09",
+  "video_url": "",
+  "history": [
+    {
+      "step": 50000,
+      "reward": 203.83
+    },
+    {
+      "step": 100000,
+      "reward": 313.41
+    },
+    {
+      "step": 150000,
+      "reward": 327.61
+    },
+    {
+      "step": 200000,
+      "reward": 338.81
+    },
+    {
+      "step": 250000,
+      "reward": 328.48
+    },
+    {
+      "step": 300000,
+      "reward": 359.14
+    },
+    {
+      "step": 350000,
+      "reward": 359.28
+    },
+    {
+      "step": 400000,
+      "reward": 374.99
+    },
+    {
+      "step": 450000,
+      "reward": 373.41
+    },
+    {
+      "step": 500000,
+      "reward": 380.5
+    },
+    {
+      "step": 550000,
+      "reward": 404.8
+    },
+    {
+      "step": 600000,
+      "reward": 403.14
+    },
+    {
+      "step": 650000,
+      "reward": 405.85
+    },
+    {
+      "step": 700000,
+      "reward": 406.5
+    },
+    {
+      "step": 750000,
+      "reward": 423.42
+    },
+    {
+      "step": 800000,
+      "reward": 412.68
+    },
+    {
+      "step": 850000,
+      "reward": 417.9
+    },
+    {
+      "step": 900000,
+      "reward": 410.34
+    },
+    {
+      "step": 950000,
+      "reward": 444.71
+    },
+    {
+      "step": 1000000,
+      "reward": 430.7
+    },
+    {
+      "step": 1001472,
+      "reward": 430.99
+    }
+  ]
+}
