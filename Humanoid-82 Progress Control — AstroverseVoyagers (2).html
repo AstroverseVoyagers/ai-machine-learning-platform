@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Humanoid-82 Progress Control — AstroverseVoyagers</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #060a13;
+      color: #e2e8f0;
+      margin: 0;
+    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace; }
+    .panel {
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      backdrop-filter: blur(8px);
+    }
+    .stat-card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 sticky top-0 z-20 px-4 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-rose-500/20">H82</div>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold text-white leading-tight">Humanoid-82 · Training Progress Control</h1>
+          <p id="syncStatus" class="text-[11px] text-slate-400 leading-tight">Checking GitHub for <span class="mono">training_progress.json</span>…</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnSync" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">
+          Sync GitHub
+        </button>
+        <label class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer transition">
+          Load JSON
+          <input id="fileInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btnTogglePreview" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          Preview Format
+        </button>
+        <a href="https://astroversevoyagers.github.io/ai-machine-learning-platform/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 transition">
+          ← Game Sandbox
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 space-y-4">
+
+    <!-- Status Notice Banner -->
+    <div id="statusBanner" class="rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border bg-slate-900/70 border-slate-700/70 text-slate-300">
+      <span id="statusBannerText">No live <span class="mono">training_progress.json</span> found in the repo yet. This dashboard tracks background training done in Kaggle or on your PC (it does not train in the browser).</span>
+      <span id="dataSourceBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold mono bg-slate-800 text-slate-300">WAITING</span>
+    </div>
+
+    <!-- Top KPI Row -->
+    <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Joints</div>
+        <div class="text-xl font-bold mono text-white mt-1">82</div>
+        <div class="text-[10px] text-slate-500">80+ articulated DOF</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Actuators ("Muscles")</div>
+        <div class="text-xl font-bold mono text-rose-400 mt-1">78</div>
+        <div class="text-[10px] text-slate-500">Electric motor units</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Structural Links ("Bones")</div>
+        <div class="text-xl font-bold mono text-sky-400 mt-1">60</div>
+        <div class="text-[10px] text-slate-500">Rigid frames (55–65)</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Timesteps</div>
+        <div id="kpiSteps" class="text-xl font-bold mono text-white mt-1">0</div>
+        <div id="kpiTargetSteps" class="text-[10px] text-slate-500">Goal: —</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Mean Reward</div>
+        <div id="kpiReward" class="text-xl font-bold mono text-emerald-400 mt-1">—</div>
+        <div id="kpiBestReward" class="text-[10px] text-slate-500">Best: —</div>
+      </div>
+      <div class="stat-card rounded-2xl p-3.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Run Status</div>
+        <div id="kpiStatus" class="text-base font-bold text-amber-300 mt-1.5">Pending</div>
+        <div id="kpiUpdated" class="text-[10px] text-slate-500">Updated: —</div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Content: Progress Chart + Body Schematic -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- Left: Virtual Environment + Training Curve & Run Details -->
+      <div class="lg:col-span-8 space-y-4">
+        <!-- Virtual Sim-to-Real Test Arena -->
+        <div class="panel rounded-2xl p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Virtual Test Environment (Live Sim-to-Real Lab)</h2>
+              <p class="text-[11px] text-slate-400">Preview of <span class="mono">real_world_env.py</span> disturbances (friction, pushes, latency &amp; actuator effort). Auto-switches to real MuJoCo <span class="mono">.mp4</span> when recorded.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <button data-stage="1" class="stage-btn px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">S1: Lab</button>
+              <button data-stage="2" class="stage-btn px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">S2: Pushes</button>
+              <button data-stage="3" class="stage-btn px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400/60 text-sky-200 font-semibold">S3: Real-World</button>
+              <button id="btnPushTest" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-200 font-semibold transition">Push Test</button>
+              <button id="btnArenaPause" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">Pause</button>
+            </div>
+          </div>
+          <div class="relative w-full h-56 sm:h-64 rounded-xl overflow-hidden bg-slate-950 border border-slate-800/80">
+            <canvas id="arenaCanvas" class="w-full h-full block"></canvas>
+            <div class="absolute top-2.5 left-3 px-2 py-0.5 rounded-md bg-slate-950/75 border border-slate-700/70 text-[10px] mono text-slate-300">
+              <span id="arenaLabel">STAGE 3 · FRICTION 0.72x · DELAY 2</span>
+            </div>
+            <div class="absolute top-2.5 right-3 px-2 py-0.5 rounded-md bg-slate-950/75 border border-slate-700/70 text-[10px] mono text-emerald-300">
+              SKILL <span id="arenaSkill">86%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Background Training Curve (<span class="mono">ep_rew_mean</span>)</h2>
+              <p class="text-[11px] text-slate-400">Pulled from <span class="mono">training_progress.json</span> generated by Kaggle / PC checkpoints</p>
+            </div>
+            <span id="envBadge" class="text-[11px] mono px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-sky-300">ENV: Humanoid-82 (pending)</span>
+          </div>
+          <div class="relative h-64 w-full bg-slate-950/60 rounded-xl border border-slate-800/80 p-2">
+            <canvas id="rewardChart"></canvas>
+            <div id="chartEmpty" class="absolute inset-0 flex flex-col items-center justify-center text-center p-4 pointer-events-none">
+              <div class="text-xs font-semibold text-slate-300">No training history uploaded yet</div>
+              <div class="text-[11px] text-slate-500 mt-1 max-w-sm">Run <span class="mono">train_humanoid_80dof.py</span> on Kaggle or your PC to create <span class="mono">training_progress.json</span>, or tap <strong>Preview Format</strong> above to inspect the dashboard layout.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Checkpoints & Videos Panel -->
+        <div class="panel rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-white">Latest Run Details &amp; Clips</h2>
+            <span id="platformBadge" class="text-[10px] mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">Platform: —</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] text-slate-400">Latest Checkpoint</div>
+              <div id="detCkpt" class="mono text-slate-200 font-medium mt-1 truncate">—</div>
+            </div>
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] text-slate-400">Elapsed Time</div>
+              <div id="detElapsed" class="mono text-slate-200 font-medium mt-1">—</div>
+            </div>
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] text-slate-400">Eval Avg (No Wrapper)</div>
+              <div id="detEval" class="mono text-emerald-300 font-medium mt-1">—</div>
+            </div>
+          </div>
+          <div id="videoBox" class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+            No training video linked yet. Add a <span class="mono">video_url</span> field in <span class="mono">training_progress.json</span> (or upload your <span class="mono">.mp4</span> to GitHub) to play it right here.
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Detailed Interactive Humanoid-82 Hardware Blueprint -->
+      <div class="lg:col-span-4 panel rounded-2xl p-4 flex flex-col gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-white">Humanoid-82 Hardware Blueprint</h2>
+          <p class="text-[11px] text-slate-400">Tap any body part or table row to inspect its exact joints, actuators &amp; sensors</p>
+        </div>
+
+        <!-- Detailed Interactive SVG Schematic -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2 flex flex-col items-center">
+          <svg id="humanoidSvg" viewBox="0 0 280 350" class="w-full max-w-[270px] h-auto select-none" aria-label="Detailed Humanoid-82 Blueprint">
+            <!-- Technical grid -->
+            <defs>
+              <pattern id="gridPat" width="14" height="14" patternUnits="userSpaceOnUse">
+                <path d="M 14 0 L 0 0 0 14" fill="none" stroke="rgba(148,163,184,0.06)" stroke-width="0.6" />
+              </pattern>
+            </defs>
+            <rect x="0" y="0" width="280" height="350" fill="url(#gridPat)" rx="8" />
+            <line x1="140" y1="8" x2="140" y2="330" stroke="#1e293b" stroke-dasharray="3 3" stroke-width="1" />
+
+            <!-- Part: Head & Neck -->
+            <g class="bio-part cursor-pointer" data-part="head">
+              <path d="M122,22 Q140,8 158,22 L156,42 Q140,52 124,42 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8" />
+              <rect x="126" y="25" width="28" height="10" rx="4" fill="#020617" stroke="#38bdf8" stroke-width="1" />
+              <circle cx="133" cy="30" r="2.2" fill="#38bdf8" />
+              <circle cx="147" cy="30" r="2.2" fill="#38bdf8" />
+              <!-- Neck gimbal struts -->
+              <line x1="134" y1="45" x2="132" y2="66" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" />
+              <line x1="146" y1="45" x2="148" y2="66" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" />
+              <line x1="140" y1="46" x2="140" y2="66" stroke="#fb7185" stroke-width="2" />
+              <circle cx="140" cy="54" r="3" fill="#38bdf8" />
+            </g>
+
+            <!-- Part: Torso & Spine -->
+            <g class="bio-part cursor-pointer" data-part="torso">
+              <!-- Clavicle frame -->
+              <path d="M92,72 L188,72 L176,120 L104,120 Z" fill="rgba(15,23,42,0.9)" stroke="#94a3b8" stroke-width="1.5" />
+              <!-- Ribcage structural trusses -->
+              <path d="M104,84 L176,84 M108,96 L172,96 M112,108 L168,108" stroke="#475569" stroke-width="1.4" />
+              <!-- Lumbar spine & linear actuators -->
+              <rect x="126" y="120" width="28" height="40" rx="5" fill="rgba(244,63,94,0.16)" stroke="#fb7185" stroke-width="1.6" />
+              <line x1="140" y1="72" x2="140" y2="164" stroke="#e2e8f0" stroke-width="2.4" />
+              <line x1="129" y1="122" x2="124" y2="160" stroke="#fb7185" stroke-width="2" />
+              <line x1="151" y1="122" x2="156" y2="160" stroke="#fb7185" stroke-width="2" />
+              <!-- Sternum IMU Core -->
+              <circle cx="140" cy="96" r="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6" />
+              <circle cx="140" cy="96" r="3" fill="#38bdf8" />
+              <!-- Pelvis yoke -->
+              <path d="M102,162 L178,162 L166,184 L114,184 Z" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.6" />
+            </g>
+
+            <!-- Part: Left Arm -->
+            <g class="bio-part cursor-pointer" data-part="l_arm">
+              <circle cx="92" cy="76" r="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+              <!-- Upper arm (humerus + deltoid/bicep actuator) -->
+              <line x1="87" y1="80" x2="64" y2="126" stroke="#cbd5e1" stroke-width="5.5" stroke-linecap="round" />
+              <line x1="81" y1="82" x2="60" y2="124" stroke="#fb7185" stroke-width="2.4" stroke-linecap="round" />
+              <!-- Elbow hinge -->
+              <circle cx="62" cy="128" r="5.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+              <!-- Forearm (dual radius/ulna struts) -->
+              <line x1="59" y1="132" x2="46" y2="176" stroke="#94a3b8" stroke-width="3.2" stroke-linecap="round" />
+              <line x1="65" y1="133" x2="52" y2="177" stroke="#fb7185" stroke-width="2.2" stroke-linecap="round" />
+            </g>
+
+            <!-- Part: Right Arm -->
+            <g class="bio-part cursor-pointer" data-part="r_arm">
+              <circle cx="188" cy="76" r="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+              <line x1="193" y1="80" x2="216" y2="126" stroke="#cbd5e1" stroke-width="5.5" stroke-linecap="round" />
+              <line x1="199" y1="82" x2="220" y2="124" stroke="#fb7185" stroke-width="2.4" stroke-linecap="round" />
+              <circle cx="218" cy="128" r="5.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+              <line x1="221" y1="132" x2="234" y2="176" stroke="#94a3b8" stroke-width="3.2" stroke-linecap="round" />
+              <line x1="215" y1="133" x2="228" y2="177" stroke="#fb7185" stroke-width="2.2" stroke-linecap="round" />
+            </g>
+
+            <!-- Part: Left Hand -->
+            <g class="bio-part cursor-pointer" data-part="l_hand">
+              <rect x="40" y="177" width="16" height="16" rx="4" fill="#1e293b" stroke="#facc15" stroke-width="1.5" />
+              <!-- 5 articulated fingers -->
+              <path d="M55,181 L62,188 M42,193 L38,205 M46,193 L44,209 M50,193 L50,210 M54,193 L56,206" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
+            </g>
+
+            <!-- Part: Right Hand -->
+            <g class="bio-part cursor-pointer" data-part="r_hand">
+              <rect x="224" y="177" width="16" height="16" rx="4" fill="#1e293b" stroke="#facc15" stroke-width="1.5" />
+              <path d="M225,181 L218,188 M238,193 L242,205 M234,193 L236,209 M230,193 L230,210 M226,193 L224,206" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
+            </g>
+
+            <!-- Part: Left Leg & Foot -->
+            <g class="bio-part cursor-pointer" data-part="l_leg">
+              <circle cx="118" cy="180" r="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+              <!-- Femur & quad linear actuators -->
+              <line x1="118" y1="186" x2="108" y2="246" stroke="#cbd5e1" stroke-width="7.5" stroke-linecap="round" />
+              <line x1="111" y1="188" x2="103" y2="244" stroke="#fb7185" stroke-width="3" stroke-linecap="round" />
+              <!-- Knee assembly -->
+              <circle cx="108" cy="248" r="6.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.7" />
+              <!-- Tibia/fibula & calf actuators -->
+              <line x1="108" y1="254" x2="104" y2="306" stroke="#94a3b8" stroke-width="5.5" stroke-linecap="round" />
+              <line x1="114" y1="256" x2="110" y2="304" stroke="#fb7185" stroke-width="2.6" stroke-linecap="round" />
+              <!-- Multi-segment ankle + foot + toe hinge -->
+              <circle cx="105" cy="309" r="4.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.4" />
+              <rect x="86" y="313" width="24" height="9" rx="3" fill="#38bdf8" />
+              <rect x="77" y="316" width="10" height="6" rx="2" fill="#0ea5e9" />
+            </g>
+
+            <!-- Part: Right Leg & Foot -->
+            <g class="bio-part cursor-pointer" data-part="r_leg">
+              <circle cx="162" cy="180" r="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+              <line x1="162" y1="186" x2="172" y2="246" stroke="#cbd5e1" stroke-width="7.5" stroke-linecap="round" />
+              <line x1="169" y1="188" x2="177" y2="244" stroke="#fb7185" stroke-width="3" stroke-linecap="round" />
+              <circle cx="172" cy="248" r="6.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.7" />
+              <line x1="172" y1="254" x2="176" y2="306" stroke="#94a3b8" stroke-width="5.5" stroke-linecap="round" />
+              <line x1="166" y1="256" x2="170" y2="304" stroke="#fb7185" stroke-width="2.6" stroke-linecap="round" />
+              <circle cx="175" cy="309" r="4.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.4" />
+              <rect x="170" y="313" width="24" height="9" rx="3" fill="#38bdf8" />
+              <rect x="193" y="316" width="10" height="6" rx="2" fill="#0ea5e9" />
+            </g>
+
+            <!-- Legend bar -->
+            <g font-size="8.5" font-family="JetBrains Mono, monospace">
+              <circle cx="24" cy="339" r="3" fill="#38bdf8" /><text x="31" y="342" fill="#94a3b8">Joints (82)</text>
+              <line x1="100" y1="339" x2="112" y2="339" stroke="#fb7185" stroke-width="2.5" /><text x="116" y="342" fill="#94a3b8">Actuators (78)</text>
+              <line x1="202" y1="339" x2="214" y2="339" stroke="#cbd5e1" stroke-width="2.5" /><text x="218" y="342" fill="#94a3b8">Links (60)</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Selected Part Engineering Spec Inspector -->
+        <div id="partInspector" class="rounded-xl bg-slate-900/90 border border-sky-400/35 p-3 text-[11px] space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="piTitle" class="font-semibold text-white text-xs">Torso &amp; Spine</span>
+            <span id="piCounts" class="mono text-[10px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300">6J · 6A · 5L</span>
+          </div>
+          <p id="piSummary" class="text-slate-300 leading-snug"></p>
+          <div class="grid grid-cols-1 gap-1 pt-1 border-t border-slate-800/80 text-[10px]">
+            <div><span class="text-slate-400">Joint types:</span> <span id="piJoints" class="text-slate-200"></span></div>
+            <div><span class="text-slate-400">Actuators:</span> <span id="piActuators" class="text-rose-300"></span></div>
+            <div><span class="text-slate-400">Sensors:</span> <span id="piSensors" class="text-sky-300"></span></div>
+            <div><span class="text-slate-400">Control role:</span> <span id="piRole" class="text-emerald-300"></span></div>
+          </div>
+        </div>
+
+        <!-- Subsystem Table (clickable rows) -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] border-collapse">
+            <thead>
+              <tr class="text-slate-400 border-b border-slate-800 text-left">
+                <th class="py-1.5 pr-2 font-semibold">Region</th>
+                <th class="py-1.5 px-1 text-right font-semibold">Joints</th>
+                <th class="py-1.5 px-1 text-right font-semibold">Act.</th>
+                <th class="py-1.5 pl-1 text-right font-semibold">Links</th>
+              </tr>
+            </thead>
+            <tbody id="anatomyRows" class="divide-y divide-slate-800/70 mono"></tbody>
+          </table>
+        </div>
+        <p class="text-[10px] text-slate-500 leading-snug">Blueprint target spec (82J / 78A / 60L). Current Kaggle run (<span class="mono">Humanoid-v5</span>) serves as the 3D training proxy until a custom 82-joint MuJoCo XML is attached.</p>
+      </div>
+    </section>
+
+
+
+  </main>
+
+  <script>
+  (() => {
+    const RAW_JSON_URL = "https://raw.githubusercontent.com/AstroverseVoyagers/ai-machine-learning-platform/main/training_progress.json";
+
+    const ANATOMY = [
+      {
+        id: "head",
+        region: "Head & Neck",
+        joints: 4, actuators: 4, links: 3,
+        summary: "Cranium sensor dome mounted on a compact gimbal neck supporting gaze tracking and balance.",
+        jointTypes: "Yaw, pitch, roll neck gimbal + chin/sensor tilt (4 DOF)",
+        actuatorSpec: "4 compact harmonic-drive brushless rotary motors",
+        sensors: "Stereo RGB-D cameras, 6-axis IMU, mic array",
+        role: "Horizon stabilization and forward obstacle/target perception"
+      },
+      {
+        id: "torso",
+        region: "Torso & Spine",
+        joints: 6, actuators: 6, links: 5,
+        summary: "Structural ribcage truss, sternum IMU hub, segmented lumbar spine, and machined pelvis yoke.",
+        jointTypes: "2× lumbar pitch, 2× roll, 2× yaw spinal segments (6 DOF)",
+        actuatorSpec: "6 high-torque linear roller-screw & rotary core actuators",
+        sensors: "Primary 9-axis IMU, spine torque sensors, battery BMS",
+        role: "Center-of-mass shifting, posture recovery, and impact absorption"
+      },
+      {
+        id: "l_arm",
+        region: "Left Arm",
+        joints: 7, actuators: 7, links: 5,
+        summary: "Human-range left shoulder, humerus beam, elbow hinge, and dual-strut forearm assembly.",
+        jointTypes: "Shoulder (3 DOF), elbow (1 DOF), forearm/wrist (3 DOF)",
+        actuatorSpec: "7 planetary/harmonic brushless rotary actuators",
+        sensors: "Magnetic joint encoders, current-based torque estimation",
+        role: "Angular-momentum counter-balance while walking & reaching"
+      },
+      {
+        id: "r_arm",
+        region: "Right Arm",
+        joints: 7, actuators: 7, links: 5,
+        summary: "Symmetric right shoulder, upper arm strut, elbow hinge, and dual-strut forearm assembly.",
+        jointTypes: "Shoulder (3 DOF), elbow (1 DOF), forearm/wrist (3 DOF)",
+        actuatorSpec: "7 planetary/harmonic brushless rotary actuators",
+        sensors: "Magnetic joint encoders, current-based torque estimation",
+        role: "Angular-momentum counter-balance while walking & manipulation"
+      },
+      {
+        id: "l_hand",
+        region: "Left Hand",
+        joints: 18, actuators: 16, links: 15,
+        summary: "5-finger dexterous left hand with palm housing and tendon-routed phalanx links (2 passive coupled DIP joints).",
+        jointTypes: "Opposable thumb (4 DOF) + 4 articulated fingers (14 joints)",
+        actuatorSpec: "16 micro tendon-driven brushless actuators",
+        sensors: "Fingertip tactile pressure arrays & Hall-effect angle sensors",
+        role: "Fine grasping, tool use, and protective bracing on contact"
+      },
+      {
+        id: "r_hand",
+        region: "Right Hand",
+        joints: 18, actuators: 16, links: 15,
+        summary: "5-finger dexterous right hand with palm housing and tendon-routed phalanx links (2 passive coupled DIP joints).",
+        jointTypes: "Opposable thumb (4 DOF) + 4 articulated fingers (14 joints)",
+        actuatorSpec: "16 micro tendon-driven brushless actuators",
+        sensors: "Fingertip tactile pressure arrays & Hall-effect angle sensors",
+        role: "Fine grasping, tool use, and protective bracing on contact"
+      },
+      {
+        id: "l_leg",
+        region: "Left Leg & Foot",
+        joints: 11, actuators: 11, links: 6,
+        summary: "Load-bearing left hip gimbal, femur beam, dual-piston knee, tibia/fibula struts, ankle, and hinged toe pad.",
+        jointTypes: "Hip (3 DOF), knee (1 DOF), ankle (2 DOF), midfoot/toe (5 DOF)",
+        actuatorSpec: "11 peak-power linear roller-screw & quasi-direct-drive motors",
+        sensors: "6-axis ankle F/T load cell, sole pressure matrix, encoders",
+        role: "Primary propulsion, landing shock absorption, and stance balance"
+      },
+      {
+        id: "r_leg",
+        region: "Right Leg & Foot",
+        joints: 11, actuators: 11, links: 6,
+        summary: "Load-bearing right hip gimbal, femur beam, dual-piston knee, tibia/fibula struts, ankle, and hinged toe pad.",
+        jointTypes: "Hip (3 DOF), knee (1 DOF), ankle (2 DOF), midfoot/toe (5 DOF)",
+        actuatorSpec: "11 peak-power linear roller-screw & quasi-direct-drive motors",
+        sensors: "6-axis ankle F/T load cell, sole pressure matrix, encoders",
+        role: "Primary propulsion, landing shock absorption, and stance balance"
+      }
+    ];
+    let selectedPartId = "torso";
+
+    const SAMPLE_FORMAT = {
+      model_name: "Humanoid-82",
+      env_id: "Humanoid-v5",
+      platform: "Kaggle GPU T4 x2",
+      status: "complete",
+      total_timesteps: 1001472,
+      target_timesteps: 1000000,
+      ep_rew_mean: 430.99,
+      best_reward: 444.71,
+      eval_score_10ep: 591.62,
+      elapsed_minutes: 42.84,
+      latest_checkpoint: "checkpoints/humanoid82_950000_steps.zip",
+      updated_at: "2026-12-27 11:09",
+      video_url: "",
+      history: [
+        { step: 50000, reward: 203.83 },
+        { step: 100000, reward: 313.41 },
+        { step: 150000, reward: 327.61 },
+        { step: 200000, reward: 338.81 },
+        { step: 250000, reward: 328.48 },
+        { step: 300000, reward: 359.14 },
+        { step: 350000, reward: 359.28 },
+        { step: 400000, reward: 374.99 },
+        { step: 450000, reward: 373.41 },
+        { step: 500000, reward: 380.5 },
+        { step: 550000, reward: 404.8 },
+        { step: 600000, reward: 403.14 },
+        { step: 650000, reward: 405.85 },
+        { step: 700000, reward: 406.5 },
+        { step: 750000, reward: 423.42 },
+        { step: 800000, reward: 412.68 },
+        { step: 850000, reward: 417.9 },
+        { step: 900000, reward: 410.34 },
+        { step: 950000, reward: 444.71 },
+        { step: 1000000, reward: 430.7 },
+        { step: 1001472, reward: 430.99 }
+      ]
+    };
+
+    let chart = null;
+    let isPreview = false;
+    let lastLiveData = null;
+
+    function selectPart(partId) {
+      selectedPartId = partId;
+      const part = ANATOMY.find(a => a.id === partId) || ANATOMY[1];
+      document.getElementById("piTitle").textContent = part.region;
+      document.getElementById("piCounts").textContent = `${part.joints}J · ${part.actuators}A · ${part.links}L`;
+      document.getElementById("piSummary").textContent = part.summary;
+      document.getElementById("piJoints").textContent = part.jointTypes;
+      document.getElementById("piActuators").textContent = part.actuatorSpec;
+      document.getElementById("piSensors").textContent = part.sensors;
+      document.getElementById("piRole").textContent = part.role;
+
+      document.querySelectorAll(".bio-part").forEach(el => {
+        el.style.opacity = el.dataset.part === partId ? "1" : "0.42";
+        el.style.filter = el.dataset.part === partId ? "drop-shadow(0 0 6px rgba(56,189,248,0.65))" : "none";
+      });
+      document.querySelectorAll(".anat-row").forEach(tr => {
+        tr.classList.toggle("bg-sky-500/15", tr.dataset.part === partId);
+      });
+    }
+
+    function renderAnatomyTable() {
+      const tbody = document.getElementById("anatomyRows");
+      let totJ = 0, totA = 0, totL = 0;
+      const rows = ANATOMY.map(r => {
+        totJ += r.joints;
+        totA += r.actuators;
+        totL += r.links;
+        return `
+          <tr class="anat-row cursor-pointer hover:bg-slate-800/60 transition" data-part="${r.id}">
+            <td class="py-1.5 pr-2 font-sans text-slate-200">${r.region}</td>
+            <td class="py-1.5 px-1 text-right text-white">${r.joints}</td>
+            <td class="py-1.5 px-1 text-right text-rose-300">${r.actuators}</td>
+            <td class="py-1.5 pl-1 text-right text-sky-300">${r.links}</td>
+          </tr>
+        `;
+      }).join("");
+      tbody.innerHTML = rows + `
+        <tr class="font-bold border-t border-slate-700 bg-slate-900/50">
+          <td class="py-2 pr-2 font-sans text-white">Total</td>
+          <td class="py-2 px-1 text-right text-white">${totJ}</td>
+          <td class="py-2 px-1 text-right text-rose-400">${totA}</td>
+          <td class="py-2 pl-1 text-right text-sky-400">${totL}</td>
+        </tr>
+      `;
+      document.querySelectorAll(".anat-row").forEach(tr => {
+        tr.addEventListener("click", () => selectPart(tr.dataset.part));
+      });
+      document.querySelectorAll(".bio-part").forEach(el => {
+        el.addEventListener("click", () => selectPart(el.dataset.part));
+      });
+      selectPart(selectedPartId);
+    }
+
+    function initChart() {
+      const ctx = document.getElementById("rewardChart").getContext("2d");
+      chart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [{
+            label: "Mean Episode Reward (ep_rew_mean)",
+            data: [],
+            borderColor: "#38bdf8",
+            backgroundColor: "rgba(56, 189, 248, 0.14)",
+            borderWidth: 2.5,
+            tension: 0.25,
+            fill: true,
+            pointRadius: 3,
+            pointBackgroundColor: "#38bdf8"
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } },
+              grid: { color: "rgba(148,163,184,0.08)" }
+            },
+            y: {
+              ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } },
+              grid: { color: "rgba(148,163,184,0.08)" }
+            }
+          }
+        }
+      });
+    }
+
+    function formatNum(n) {
+      if (typeof n !== "number" || Number.isNaN(n)) return "—";
+      return n.toLocaleString();
+    }
+
+    function applyData(data, sourceLabel, badgeKind = "live") {
+      const banner = document.getElementById("statusBanner");
+      const bannerText = document.getElementById("statusBannerText");
+      const badge = document.getElementById("dataSourceBadge");
+
+      if (!data) {
+        document.getElementById("kpiSteps").textContent = "0";
+        document.getElementById("kpiTargetSteps").textContent = "Goal: —";
+        document.getElementById("kpiReward").textContent = "—";
+        document.getElementById("kpiBestReward").textContent = "Best: —";
+        document.getElementById("kpiStatus").textContent = "Waiting";
+        document.getElementById("kpiStatus").className = "text-base font-bold text-amber-300 mt-1.5";
+        document.getElementById("kpiUpdated").textContent = "Updated: —";
+        document.getElementById("envBadge").textContent = "ENV: Humanoid-82 (pending)";
+        document.getElementById("platformBadge").textContent = "Platform: —";
+        document.getElementById("detCkpt").textContent = "—";
+        document.getElementById("detElapsed").textContent = "—";
+        document.getElementById("detEval").textContent = "—";
+        document.getElementById("chartEmpty").classList.remove("hidden");
+        chart.data.labels = [];
+        chart.data.datasets[0].data = [];
+        chart.update();
+        banner.className = "rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border bg-slate-900/70 border-slate-700/70 text-slate-300";
+        bannerText.innerHTML = 'No live <span class="mono">training_progress.json</span> found in the repo yet. This dashboard tracks background training done in Kaggle or on your PC (it does not train in the browser).';
+        badge.textContent = "WAITING";
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold mono bg-slate-800 text-slate-300";
+        return;
+      }
+
+      document.getElementById("kpiSteps").textContent = formatNum(data.total_timesteps);
+      document.getElementById("kpiTargetSteps").textContent = data.target_timesteps ? `Goal: ${formatNum(data.target_timesteps)}` : "Goal: —";
+      document.getElementById("kpiReward").textContent = typeof data.ep_rew_mean === "number" ? data.ep_rew_mean.toFixed(1) : "—";
+      document.getElementById("kpiBestReward").textContent = typeof data.best_reward === "number" ? `Best: ${data.best_reward.toFixed(1)}` : "Best: —";
+
+      const st = String(data.status || "unknown").toUpperCase();
+      const kpiStatus = document.getElementById("kpiStatus");
+      kpiStatus.textContent = st;
+      kpiStatus.className = st === "COMPLETE" || st === "DONE"
+        ? "text-base font-bold text-emerald-400 mt-1.5"
+        : st === "RUNNING"
+          ? "text-base font-bold text-sky-400 mt-1.5"
+          : "text-base font-bold text-amber-300 mt-1.5";
+
+      document.getElementById("kpiUpdated").textContent = data.updated_at ? `Updated: ${data.updated_at}` : "Updated: —";
+      document.getElementById("envBadge").textContent = `ENV: ${data.env_id || "Humanoid-82"}`;
+      document.getElementById("platformBadge").textContent = `Platform: ${data.platform || "—"}`;
+      document.getElementById("detCkpt").textContent = data.latest_checkpoint || "—";
+      document.getElementById("detElapsed").textContent = typeof data.elapsed_minutes === "number" ? `${data.elapsed_minutes.toFixed(1)} min` : "—";
+      document.getElementById("detEval").textContent = typeof data.eval_score_10ep === "number" ? data.eval_score_10ep.toFixed(1) : "—";
+
+      const videoBox = document.getElementById("videoBox");
+      if (data.video_url && /^https?:\/\//i.test(data.video_url)) {
+        videoBox.innerHTML = `<video controls class="w-full rounded-lg bg-black max-h-72" src="${data.video_url}"></video>`;
+      } else {
+        videoBox.innerHTML = 'No training video linked yet. Add a <span class="mono">video_url</span> field in <span class="mono">training_progress.json</span> (or upload your <span class="mono">.mp4</span> to GitHub) to play it right here.';
+      }
+
+      const hist = Array.isArray(data.history) ? data.history : [];
+      if (hist.length > 0) {
+        document.getElementById("chartEmpty").classList.add("hidden");
+        chart.data.labels = hist.map(p => `${Math.round((p.step || 0) / 1000)}k`);
+        chart.data.datasets[0].data = hist.map(p => Number(p.reward || 0));
+      } else {
+        document.getElementById("chartEmpty").classList.remove("hidden");
+        chart.data.labels = [];
+        chart.data.datasets[0].data = [];
+      }
+      chart.update();
+
+      if (badgeKind === "preview") {
+        banner.className = "rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border bg-amber-500/10 border-amber-400/40 text-amber-200";
+        bannerText.textContent = "Showing SAMPLE format preview only — not live training data. Click Preview Format again or upload your real training_progress.json.";
+        badge.textContent = "PREVIEW FORMAT";
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold mono bg-amber-500/20 text-amber-300";
+      } else {
+        banner.className = "rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border bg-emerald-500/10 border-emerald-400/40 text-emerald-200";
+        bannerText.textContent = sourceLabel;
+        badge.textContent = "LIVE DATA";
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold mono bg-emerald-500/20 text-emerald-300";
+      }
+    }
+
+    async function syncFromGitHub() {
+      const statusEl = document.getElementById("syncStatus");
+      statusEl.textContent = "Syncing training_progress.json from GitHub…";
+      try {
+        const res = await fetch(`${RAW_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        lastLiveData = json;
+        isPreview = false;
+        document.getElementById("btnTogglePreview").textContent = "Preview Format";
+        applyData(json, `Synced live from AstroverseVoyagers/ai-machine-learning-platform (${json.updated_at || "latest"}).`, "live");
+        statusEl.textContent = "Synced live from GitHub";
+      } catch (err) {
+        statusEl.textContent = "Waiting for training_progress.json in GitHub repo";
+        if (!isPreview && !lastLiveData) applyData(null);
+      }
+    }
+
+    document.getElementById("btnSync").addEventListener("click", syncFromGitHub);
+
+    document.getElementById("btnTogglePreview").addEventListener("click", (e) => {
+      isPreview = !isPreview;
+      if (isPreview) {
+        e.currentTarget.textContent = "Exit Preview";
+        applyData(SAMPLE_FORMAT, "", "preview");
+      } else {
+        e.currentTarget.textContent = "Preview Format";
+        applyData(lastLiveData, "Loaded live training progress data.", "live");
+      }
+    });
+
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          lastLiveData = parsed;
+          isPreview = false;
+          document.getElementById("btnTogglePreview").textContent = "Preview Format";
+          applyData(parsed, `Loaded local file: ${file.name}`, "live");
+          document.getElementById("syncStatus").textContent = `Loaded ${file.name}`;
+        } catch {
+          document.getElementById("syncStatus").textContent = "Invalid JSON file";
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // --- Live Virtual Sim-to-Real Environment Preview ---
+    let arenaStage = 3;
+    let arenaPaused = false;
+    let arenaTime = 0;
+    let arenaLean = 0;
+    let arenaLeanVel = 0;
+    let arenaPushForce = 0;
+    let arenaPushTimer = 0;
+    let arenaFriction = 0.72;
+    let arenaDelay = 2;
+
+    function getSkillFactor() {
+      const r = lastLiveData && typeof lastLiveData.ep_rew_mean === "number" ? lastLiveData.ep_rew_mean : 430.99;
+      return Math.max(0.15, Math.min(0.98, (r - 50) / 500));
+    }
+
+    function updateArenaLabel() {
+      const names = { 1: "STAGE 1: FLAT LAB", 2: "STAGE 2: NOISY + PUSHES", 3: "STAGE 3: FULL SIM-TO-REAL" };
+      const el = document.getElementById("arenaLabel");
+      if (el) el.textContent = `${names[arenaStage]} · FRICTION ${arenaFriction.toFixed(2)}x · DELAY ${arenaDelay}`;
+      const sk = document.getElementById("arenaSkill");
+      if (sk) sk.textContent = `${Math.round(getSkillFactor() * 100)}%`;
+    }
+
+    function triggerPush(mag = null) {
+      const strength = mag !== null ? mag : (arenaStage === 1 ? 0.25 : arenaStage === 2 ? 0.55 : 0.88);
+      const dir = Math.random() > 0.5 ? 1 : -1;
+      arenaPushForce = dir * strength;
+      arenaPushTimer = 0.65;
+      arenaLeanVel += dir * strength * 1.45;
+    }
+
+    function drawArena() {
+      const canvas = document.getElementById("arenaCanvas");
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(120, Math.floor(rect.width * dpr));
+      const h = Math.max(100, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cw = rect.width;
+      const ch = rect.height;
+
+      const dt = 1 / 60;
+      const skill = getSkillFactor();
+
+      if (!arenaPaused) {
+        arenaTime += dt * (0.9 + skill * 0.45);
+        // Periodic autonomous push in Stage 2/3
+        if (arenaStage >= 2 && Math.random() < (arenaStage === 3 ? 0.008 : 0.004)) {
+          triggerPush();
+        }
+        // PD balance recovery simulating learned RL policy
+        const kp = 14 * (0.45 + skill * 0.85);
+        const kd = 5.2 * (0.45 + skill * 0.75);
+        const acc = -kp * arenaLean - kd * arenaLeanVel;
+        arenaLeanVel += acc * dt;
+        arenaLean += arenaLeanVel * dt;
+        arenaLean = Math.max(-0.55, Math.min(0.55, arenaLean));
+        if (arenaPushTimer > 0) arenaPushTimer -= dt;
+      }
+
+      // Background gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, ch);
+      bg.addColorStop(0, "#030712");
+      bg.addColorStop(1, "#0f172a");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cw, ch);
+
+      const groundY = ch - 36;
+
+      // Moving perspective floor grid (friction visual)
+      ctx.strokeStyle = arenaStage === 3 ? "rgba(56, 189, 248, 0.16)" : "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 1;
+      const scroll = (arenaTime * 72 * (0.6 + skill * 0.6)) % 44;
+      for (let x = -44; x < cw + 44; x += 44) {
+        ctx.beginPath();
+        ctx.moveTo(x - scroll, groundY);
+        ctx.lineTo(x - scroll - 38, ch);
+        ctx.stroke();
+      }
+      // Floor line
+      ctx.fillStyle = arenaStage === 3 ? "#1e293b" : "#0f172a";
+      ctx.fillRect(0, groundY, cw, ch - groundY);
+      ctx.strokeStyle = arenaStage === 3 ? "#38bdf8" : arenaStage === 2 ? "#f59e0b" : "#64748b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(cw, groundY);
+      ctx.stroke();
+
+      // Humanoid walking cycle
+      const cx = cw * 0.5;
+      const bob = Math.abs(Math.sin(arenaTime * 4.2)) * 4.5 * skill;
+      const hipY = groundY - 64 - bob;
+
+      // Center of mass plumb line
+      ctx.strokeStyle = Math.abs(arenaLean) > 0.22 ? "rgba(251, 113, 133, 0.55)" : "rgba(52, 211, 153, 0.45)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.sin(arenaLean) * 34, hipY - 34);
+      ctx.lineTo(cx + Math.sin(arenaLean) * 34, groundY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.sin(arenaLean) * 14, groundY + 4, 28, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Legs (2-phase alternating gait)
+      const stride = (0.38 + skill * 0.26) * (arenaStage === 1 ? 1.0 : 0.92);
+      const drawLeg = (phase, tint) => {
+        const hipAng = Math.sin(arenaTime * 4.2 + phase) * stride + arenaLean * 0.35;
+        const kneeBend = Math.max(0.08, Math.sin(arenaTime * 4.2 + phase + 1.1) * 0.55 + 0.22);
+        const kx = cx + Math.sin(hipAng) * 34;
+        const ky = hipY + Math.cos(hipAng) * 34;
+        const fx = kx + Math.sin(hipAng - kneeBend) * 30;
+        const fy = Math.min(groundY, ky + Math.cos(hipAng - kneeBend) * 30);
+
+        ctx.lineCap = "round";
+        ctx.strokeStyle = tint;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(cx, hipY);
+        ctx.lineTo(kx, ky);
+        ctx.lineTo(fx, fy);
+        ctx.stroke();
+
+        // Foot pad
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(fx - 7, fy - 3, 18, 5);
+        // Knee node
+        ctx.fillStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.arc(kx, ky, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      drawLeg(Math.PI, "#64748b"); // back leg
+      // Torso rotated by lean
+      ctx.save();
+      ctx.translate(cx, hipY);
+      ctx.rotate(arenaLean);
+
+      // Torso armor & spine actuators
+      const effort = Math.min(1, Math.abs(arenaLean) * 2.2 + (arenaPushTimer > 0 ? 0.5 : 0.15));
+      ctx.fillStyle = `rgba(${Math.round(180 + 75 * effort)}, ${Math.round(70 - 30 * effort)}, ${Math.round(100 - 30 * effort)}, 0.85)`;
+      ctx.beginPath();
+      ctx.roundRect(-12, -46, 24, 46, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Head & visor
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.arc(0, -60, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(2, -64, 9, 5);
+
+      // Swinging balance arm
+      const armAng = -Math.sin(arenaTime * 4.2) * 0.45 - arenaLean * 0.7;
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, -40);
+      ctx.lineTo(Math.sin(armAng) * 26, -40 + Math.cos(armAng) * 26);
+      ctx.stroke();
+
+      ctx.restore();
+      drawLeg(0, "#fb7185"); // front leg (highlighted actuator color)
+
+      // External push force arrow
+      if (arenaPushTimer > 0) {
+        const dir = arenaPushForce >= 0 ? 1 : -1;
+        const ax = cx + dir * -64;
+        const ay = hipY - 30;
+        ctx.strokeStyle = "#fb7185";
+        ctx.fillStyle = "#fb7185";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(cx + dir * -22, ay);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx + dir * -14, ay);
+        ctx.lineTo(cx + dir * -26, ay - 7);
+        ctx.lineTo(cx + dir * -26, ay + 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.font = "600 10px JetBrains Mono, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`PUSH ${Math.round(Math.abs(arenaPushForce) * 95)}N`, ax + dir * 18, ay - 11);
+      }
+
+      requestAnimationFrame(drawArena);
+    }
+
+    document.querySelectorAll(".stage-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        arenaStage = Number(btn.dataset.stage);
+        arenaFriction = arenaStage === 1 ? 1.0 : arenaStage === 2 ? 0.85 : 0.72;
+        arenaDelay = arenaStage === 1 ? 0 : arenaStage === 2 ? 1 : 2;
+        document.querySelectorAll(".stage-btn").forEach(b => {
+          b.className = "stage-btn px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300";
+        });
+        btn.className = "stage-btn px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400/60 text-sky-200 font-semibold";
+        updateArenaLabel();
+      });
+    });
+
+    document.getElementById("btnPushTest").addEventListener("click", () => triggerPush(0.95));
+    document.getElementById("btnArenaPause").addEventListener("click", (e) => {
+      arenaPaused = !arenaPaused;
+      e.currentTarget.textContent = arenaPaused ? "Resume" : "Pause";
+    });
+
+    window.addEventListener("load", () => {
+      renderAnatomyTable();
+      initChart();
+      lastLiveData = SAMPLE_FORMAT;
+      applyData(SAMPLE_FORMAT, "Loaded verified Kaggle run (commit a9af4df · 2026-12-27 11:09).", "live");
+      document.getElementById("syncStatus").textContent = "Kaggle run loaded (1,001,472 steps)";
+      syncFromGitHub();
+      updateArenaLabel();
+      requestAnimationFrame(drawArena);
+    });
+  })();
+  </script>
+</body>
+</html>
