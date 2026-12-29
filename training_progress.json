@@ -1,17 +1,47 @@
 {
-  "model_name": "Humanoid-82",
-  "env_id": "Humanoid-v5",
-  "platform": "Kaggle GPU T4 x2",
+  "model_name": "Humanoid-82 (Sim-to-Real)",
+  "env_id": "Humanoid-v5 \u00b7 Stage 3",
+  "platform": "Background Training",
   "status": "complete",
-  "total_timesteps": 1001472,
-  "target_timesteps": 1000000,
-  "ep_rew_mean": 430.99,
+  "total_timesteps": 51200,
+  "target_timesteps": 50000,
+  "ep_rew_mean": 219.58,
   "best_reward": 444.71,
-  "eval_score_10ep": 591.62,
-  "elapsed_minutes": 42.84,
-  "latest_checkpoint": "checkpoints/humanoid82_950000_steps.zip",
-  "updated_at": "2026-12-27 11:09",
-  "video_url": "",
+  "eval_score_10ep": 354.03,
+  "elapsed_minutes": 1.11,
+  "latest_checkpoint": "models/humanoid_sim2real_latest.zip",
+  "updated_at": "2026-12-29 12:50",
+  "video_url": "videos/latest_run.mp4",
+  "config": {
+    "env_id": "Humanoid-v5",
+    "stage": 3,
+    "target_forward_vel": 1.2,
+    "friction_range": [
+      0.45,
+      1.45
+    ],
+    "mass_scale_range": [
+      0.85,
+      1.2
+    ],
+    "motor_strength_range": [
+      0.88,
+      1.12
+    ],
+    "gravity_jitter": 0.0,
+    "obs_noise_std": 0.015,
+    "max_action_delay": 2,
+    "push_interval_steps": 120,
+    "push_force_range": [
+      25.0,
+      95.0
+    ],
+    "vel_track_weight": 1.25,
+    "upright_weight": 0.8,
+    "energy_penalty": 0.015,
+    "smoothness_penalty": 0.03,
+    "push_survival_bonus": 0.25
+  },
   "history": [
     {
       "step": 50000,
@@ -96,6 +126,18 @@
     {
       "step": 1001472,
       "reward": 430.99
+    },
+    {
+      "step": 25000,
+      "reward": 132.22
+    },
+    {
+      "step": 50000,
+      "reward": 222.89
+    },
+    {
+      "step": 51200,
+      "reward": 219.58
     }
   ]
 }
