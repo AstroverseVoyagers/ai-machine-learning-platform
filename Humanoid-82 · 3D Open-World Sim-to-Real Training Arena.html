@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Humanoid-82 · 3D Open-World Sim-to-Real Training Arena</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #060b16;
+      color: #e2e8f0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      touch-action: none;
+    }
+    #canvasWrap {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+    .glass {
+      background: rgba(8, 15, 30, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .btn-chip {
+      transition: all 0.16s ease;
+    }
+    .btn-chip:active {
+      transform: scale(0.96);
+    }
+    .scroll-thin::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvasWrap"></div>
+
+  <!-- Top Bar -->
+  <header class="fixed top-2 left-2 right-2 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto shadow-lg">
+      <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></div>
+      <div class="leading-tight">
+        <div class="text-xs sm:text-sm font-semibold text-white tracking-tight">Humanoid-82 · 3D Open-World Trainer</div>
+        <div class="hidden sm:block text-[10px] text-sky-300/90 mono">Hardcore Sim-to-Real · Moving Hazards, Ice & Gusts</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto flex-wrap">
+      <div class="glass rounded-xl px-2.5 py-1.5 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Mimicry</div>
+        <div id="hudScore" class="mono text-sm font-bold text-emerald-300">0.0</div>
+      </div>
+      <div class="glass rounded-xl px-2.5 py-1.5 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Grade</div>
+        <div id="hudGrade" class="mono text-sm font-bold text-sky-300">D</div>
+      </div>
+      <div class="glass rounded-xl px-2.5 py-1.5 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Gen</div>
+        <div id="hudGen" class="mono text-sm font-bold text-amber-300">1</div>
+      </div>
+      <button id="btnToggleHud" type="button" class="btn-chip glass rounded-xl px-3 py-2 text-xs font-medium text-sky-200 hover:bg-sky-500/20">
+        Controls
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating Mimicry Points Breakdown (Collapsed bar on phone so 3D world stays full-screen) -->
+  <aside id="metricsPanel" class="fixed bottom-2 left-2 right-2 sm:right-auto z-20 sm:w-80 max-w-sm glass rounded-2xl px-3 py-2 shadow-2xl pointer-events-auto">
+    <div class="flex items-center justify-between gap-2">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Mimicry</span>
+          <span id="hudTotalXp" class="mono text-[10px] font-semibold text-amber-300">0 pts</span>
+        </div>
+        <div id="hudThought" class="text-[10px] text-slate-300 truncate">System 2: Scanning open world...</div>
+      </div>
+      <button id="btnTogglePoints" type="button" class="btn-chip shrink-0 rounded-lg px-2 py-1 text-[10px] font-medium bg-sky-500/20 border border-sky-400/40 text-sky-200">
+        Details ▾
+      </button>
+    </div>
+
+    <div id="metricsBody" class="hidden sm:block mt-2 pt-2 border-t border-slate-700/50 space-y-1.5 text-[11px]">
+      <div>
+        <div class="flex justify-between text-slate-300"><span>Posture & Balance</span><span id="scPosture" class="mono text-emerald-300">0 / 25</span></div>
+        <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5"><div id="barPosture" class="h-full bg-emerald-400 transition-all duration-150" style="width:0%"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-slate-300"><span>Gait Symmetry & Arm Swing</span><span id="scGait" class="mono text-sky-300">0 / 25</span></div>
+        <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5"><div id="barGait" class="h-full bg-sky-400 transition-all duration-150" style="width:0%"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-slate-300"><span>Smoothness (Low Jerk)</span><span id="scSmooth" class="mono text-violet-300">0 / 20</span></div>
+        <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5"><div id="barSmooth" class="h-full bg-violet-400 transition-all duration-150" style="width:0%"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-slate-300"><span>LiDAR Obstacle Avoidance</span><span id="scNav" class="mono text-cyan-300">0 / 15</span></div>
+        <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5"><div id="barNav" class="h-full bg-cyan-400 transition-all duration-150" style="width:0%"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-slate-300"><span>Task Mimicry Bonus</span><span id="scTask" class="mono text-amber-300">0 / 15</span></div>
+        <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5"><div id="barTask" class="h-full bg-amber-400 transition-all duration-150" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="mt-2.5 pt-2 border-t border-slate-700/60 flex items-center justify-between gap-2">
+      <div class="flex-1 min-w-0">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400 mb-1">Training Curve (Gen Avg)</div>
+        <canvas id="sparkCanvas" class="w-full h-10 rounded bg-slate-950/70 border border-slate-800"></canvas>
+      </div>
+      <div class="shrink-0 text-right">
+        <div class="text-[9px] uppercase text-slate-400">Best / Falls</div>
+        <div class="mono text-xs font-bold"><span id="hudBest" class="text-emerald-300">0.0</span> <span class="text-slate-500">/</span> <span id="hudFalls" class="text-rose-300">0</span></div>
+        <div class="text-[9px] uppercase text-slate-400 mt-1">Heat · Zone</div>
+        <div class="mono text-[10px]"><span id="hudHeat" class="text-amber-300">0%</span> · <span id="hudZone" class="text-sky-300">Hub</span></div>
+      </div>
+    </div>
+    </div>
+  </aside>
+
+  <!-- Mini Radar Map (Bottom Right) -->
+  <div id="radarWrap" class="hidden sm:block fixed bottom-2 right-2 z-20 glass rounded-2xl p-2 shadow-2xl pointer-events-auto">
+    <div class="flex items-center justify-between px-1 mb-1">
+      <span class="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">LiDAR Radar</span>
+      <span id="hudDist" class="mono text-[10px] text-slate-300">0m</span>
+    </div>
+    <canvas id="radarCanvas" width="144" height="144" class="rounded-xl bg-slate-950/90 border border-cyan-500/25 block"></canvas>
+  </div>
+
+  <!-- Collapsible Controls Drawer (Right Side) -->
+  <section id="controlsDrawer" class="hidden fixed top-16 right-2 z-30 w-[calc(100vw-1rem)] sm:w-80 max-h-[70vh] overflow-y-auto scroll-thin glass rounded-2xl p-3.5 shadow-2xl pointer-events-auto">
+    <div class="flex items-center justify-between mb-2.5">
+      <h2 class="text-xs font-semibold uppercase tracking-wider text-white">Training Controls</h2>
+      <button id="btnCloseHud" type="button" class="text-slate-400 hover:text-white text-sm px-1.5 py-0.5 rounded">&times;</button>
+    </div>
+
+    <div class="grid grid-cols-3 gap-1.5 mb-3">
+      <button id="btnPlayPause" type="button" class="btn-chip rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-medium py-2">Pause</button>
+      <button id="btnTurbo" type="button" class="btn-chip rounded-xl bg-slate-800 border border-slate-600 text-slate-200 text-xs font-medium py-2">1x Speed</button>
+      <button id="btnPush" type="button" class="btn-chip rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-medium py-2">Push Test</button>
+    </div>
+
+    <div class="mb-3">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">Human Behavior / Task Mode</div>
+      <div id="modeButtons" class="grid grid-cols-3 gap-1.5">
+        <button data-mode="auto" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-sky-500/30 border border-sky-400 text-white">Auto Roam</button>
+        <button data-mode="walk" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300">Walk</button>
+        <button data-mode="jog" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300">Jog</button>
+        <button data-mode="wave" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300">Wave</button>
+        <button data-mode="squat" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300">Squat</button>
+        <button data-mode="jack" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300">Jump Jack</button>
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">Camera View</div>
+      <div id="camButtons" class="grid grid-cols-3 gap-1.5">
+        <button data-cam="follow" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-sky-500/30 border border-sky-400 text-white">Follow</button>
+        <button data-cam="orbit" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300">Free Orbit</button>
+        <button data-cam="top" type="button" class="btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300">Top Radar</button>
+      </div>
+    </div>
+
+    <div class="space-y-2.5 mb-3">
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+          <span>Domain Grip (Friction)</span>
+          <span id="valGrip" class="mono text-sky-300">1.00</span>
+        </div>
+        <input id="sliderGrip" type="range" min="0.35" max="1.4" step="0.05" value="1.0" class="w-full accent-sky-400" />
+      </div>
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+          <span>Sensor / Motor Jitter</span>
+          <span id="valNoise" class="mono text-amber-300">0.12</span>
+        </div>
+        <input id="sliderNoise" type="range" min="0" max="0.4" step="0.02" value="0.12" class="w-full accent-amber-400" />
+      </div>
+      <label class="flex items-center justify-between text-[11px] text-slate-300 cursor-pointer">
+        <span>Show LiDAR Rays &amp; Plan Path</span>
+        <input id="chkLidar" type="checkbox" checked class="accent-cyan-400 w-4 h-4" />
+      </label>
+      <label class="flex items-center justify-between text-[11px] text-rose-200 cursor-pointer">
+        <span>Hardcore (Gusts, Moving Hazards &amp; Falls)</span>
+        <input id="chkHardcore" type="checkbox" checked class="accent-rose-400 w-4 h-4" />
+      </label>
+    </div>
+
+    <div class="grid grid-cols-2 gap-1.5 mb-2.5">
+      <button id="btnEvolve" type="button" class="btn-chip rounded-xl bg-indigo-500/25 border border-indigo-400/50 text-indigo-200 text-xs font-medium py-2">Next Gen (+Train)</button>
+      <button id="btnReset" type="button" class="btn-chip rounded-xl bg-slate-800 border border-slate-600 text-slate-200 text-xs font-medium py-2">Reset World</button>
+    </div>
+
+    <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-2 text-[10px] leading-relaxed text-slate-400">
+      <strong class="text-slate-200">Note:</strong> Runs a real-time browser evolutionary policy loop on the 3D articulated Humanoid-82 rig using a GR00T-inspired dual system (System 2 path planner + System 1 motor policy) and obstacle radar mapping. Full MuJoCo PPO training runs separately in GitHub Actions via <span class="mono">real_world_env.py</span>.
+    </div>
+  </section>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full glass text-xs font-medium text-emerald-200 opacity-0 pointer-events-none transition-opacity duration-200 shadow-lg"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // ---------- Toast helper ----------
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.remove("opacity-0");
+        el.classList.add("opacity-100");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove("opacity-100");
+          el.classList.add("opacity-0");
+        }, 1800);
+      }
+
+      // ---------- Persistent Progress (safe storage) ----------
+      const STORAGE_KEY = "humanoid82_openworld_v1";
+      function loadSaved() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+      function saveProgress() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            gen: state.gen,
+            bestScore: state.bestScore,
+            totalXp: Math.round(state.totalXp),
+            history: state.history.slice(-60),
+            policy: state.bestPolicy
+          }));
+        } catch (e) {}
+      }
+
+      // ---------- Policy & Training State ----------
+      // Policy genes converge from wobbly beginner -> smooth human-like locomotion
+      function randomPolicy() {
+        return {
+          postureGain: 0.22 + Math.random() * 0.18,
+          strideSym: 0.24 + Math.random() * 0.22,
+          armSwing: 0.15 + Math.random() * 0.22,
+          kneeBend: 0.22 + Math.random() * 0.22,
+          smoothness: 0.20 + Math.random() * 0.22,
+          avoidMargin: 0.25 + Math.random() * 0.22
+        };
+      }
+      const IDEAL_POLICY = {
+        postureGain: 0.96,
+        strideSym: 0.98,
+        armSwing: 0.92,
+        kneeBend: 0.88,
+        smoothness: 0.95,
+        avoidMargin: 0.92
+      };
+
+      const saved = loadSaved();
+      const state = {
+        paused: false,
+        speed: 1,
+        mode: "auto",
+        camMode: "follow",
+        grip: 1.0,
+        noise: 0.12,
+        showLidar: true,
+        hardcore: true,
+        falls: 0,
+        motorHeat: 12,
+        gustTimer: 5.5,
+        fallTimer: 0,
+        gen: saved?.gen || 1,
+        genTimer: 0,
+        genDuration: 14,
+        bestScore: saved?.bestScore || 0,
+        totalXp: saved?.totalXp || 0,
+        history: Array.isArray(saved?.history) ? saved.history : [],
+        policy: saved?.policy ? { ...saved.policy } : randomPolicy(),
+        bestPolicy: saved?.policy ? { ...saved.policy } : randomPolicy(),
+        genScores: [],
+        distTotal: 0,
+        activeTask: "walk",
+        taskTimer: 0,
+        thought: "System 2: Scanning open world...",
+        lastScore: { total: 0, posture: 0, gait: 0, smooth: 0, nav: 0, task: 0 }
+      };
+
+      // ---------- Three.js Scene Setup ----------
+      const wrap = document.getElementById("canvasWrap");
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x091326);
+      scene.fog = new THREE.FogExp2(0x091326, 0.011);
+
+      const camera = new THREE.PerspectiveCamera(window.innerWidth < 640 ? 64 : 54, window.innerWidth / window.innerHeight, 0.1, 240);
+      camera.position.set(0, 6.2, 10.5);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      wrap.appendChild(renderer.domElement);
+
+      // Lighting (crisp studio-dusk digital twin)
+      const hemi = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.95);
+      scene.add(hemi);
+
+      const dirLight = new THREE.DirectionalLight(0xf8fafc, 1.15);
+      dirLight.position.set(28, 42, 22);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(1024, 1024);
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 110;
+      const d = 40;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+      rimLight.position.set(-25, 16, -24);
+      scene.add(rimLight);
+
+      // ---------- Open-World Map & Obstacles ----------
+      const WORLD_HALF = 56;
+      const obstacles = []; // { x, z, r, h, label }
+      const zones = [
+        { name: "Hub", x: 0, z: 0, r: 9, color: 0x38bdf8 },
+        { name: "Obstacle Course", x: 20, z: -12, r: 13, color: 0xf59e0b },
+        { name: "Warehouse Twin", x: -22, z: -14, r: 14, color: 0xa78bfa },
+        { name: "Balance Plaza", x: -16, z: 18, r: 11, color: 0x10b981 },
+        { name: "Roaming Park", x: 20, z: 18, r: 14, color: 0x22d3ee }
+      ];
+
+      // Ground
+      const groundGeo = new THREE.PlaneGeometry(WORLD_HALF * 2.4, WORLD_HALF * 2.4);
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0x0f1c33, roughness: 0.88, metalness: 0.1 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const grid = new THREE.GridHelper(WORLD_HALF * 2, 56, 0x1e3a5f, 0x132640);
+      grid.position.y = 0.015;
+      scene.add(grid);
+
+      // World boundary markers
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.35 });
+      const edgePositions = [
+        [0, -WORLD_HALF, WORLD_HALF * 2, 1.2],
+        [0, WORLD_HALF, WORLD_HALF * 2, 1.2],
+        [-WORLD_HALF, 0, 1.2, WORLD_HALF * 2],
+        [WORLD_HALF, 0, 1.2, WORLD_HALF * 2]
+      ];
+      edgePositions.forEach(([x, z, sx, sz]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(sx, 1.2, sz), wallMat);
+        m.position.set(x, 0.6, z);
+        m.receiveShadow = true;
+        scene.add(m);
+      });
+
+      // Zone rings
+      zones.forEach((z) => {
+        const ringGeo = new THREE.RingGeometry(z.r - 0.32, z.r, 48);
+        const ringMat = new THREE.MeshBasicMaterial({ color: z.color, side: THREE.DoubleSide, transparent: true, opacity: 0.55 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(z.x, 0.03, z.z);
+        scene.add(ring);
+
+        const padGeo = new THREE.CircleGeometry(z.r - 0.32, 48);
+        const padMat = new THREE.MeshStandardMaterial({ color: z.color, transparent: true, opacity: 0.06, roughness: 0.9 });
+        const pad = new THREE.Mesh(padGeo, padMat);
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.set(z.x, 0.02, z.z);
+        scene.add(pad);
+      });
+
+      function addBoxObstacle(x, z, w, h, d, color) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.25 })
+        );
+        mesh.position.set(x, h / 2, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        obstacles.push({ x, z, r: Math.hypot(w, d) * 0.45 + 0.35, h });
+      }
+
+      function addPylon(x, z, color = 0xf97316) {
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.42, 1.15, 16),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0.16 })
+        );
+        mesh.position.set(x, 0.575, z);
+        mesh.castShadow = true;
+        scene.add(mesh);
+        obstacles.push({ x, z, r: 0.72, h: 1.15 });
+      }
+
+      function addTree(x, z, scale = 1) {
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22 * scale, 0.32 * scale, 2.2 * scale, 10),
+          new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.9 })
+        );
+        trunk.position.set(x, 1.1 * scale, z);
+        trunk.castShadow = true;
+        scene.add(trunk);
+
+        const crown = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(1.55 * scale, 1),
+          new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.75 })
+        );
+        crown.position.set(x, 2.9 * scale, z);
+        crown.castShadow = true;
+        scene.add(crown);
+        obstacles.push({ x, z, r: 1.05 * scale, h: 3.8 * scale });
+      }
+
+      // Zone 2: Obstacle Course (slalom pylons + crates + hurdle walls)
+      addPylon(14, -10);
+      addPylon(18, -15);
+      addPylon(22, -9);
+      addPylon(26, -15);
+      addBoxObstacle(20, -18, 2.4, 1.5, 1.8, 0xd97706);
+      addBoxObstacle(25, -7, 2.0, 1.2, 2.0, 0xb45309);
+      addBoxObstacle(15, -16, 1.8, 1.8, 1.8, 0xea580c);
+
+      // Zone 3: Digital Twin Warehouse racks
+      addBoxObstacle(-27, -19, 1.6, 4.2, 7.5, 0x334155);
+      addBoxObstacle(-20, -19, 1.6, 4.2, 7.5, 0x334155);
+      addBoxObstacle(-15, -10, 2.1, 1.6, 2.1, 0x6366f1);
+      addBoxObstacle(-24, -8, 2.2, 1.5, 2.2, 0x4f46e5);
+
+      // Zone 4: Balance Plaza (visual low beam + guide pillars)
+      const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 0.28, 0.65),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.4, metalness: 0.3 })
+      );
+      beam.position.set(-16, 0.14, 18);
+      beam.receiveShadow = true;
+      beam.castShadow = true;
+      scene.add(beam);
+      addPylon(-22, 18, 0x10b981);
+      addPylon(-10, 18, 0x10b981);
+      addBoxObstacle(-16, 24, 2.2, 1.3, 1.6, 0x059669);
+
+      // Zone 5: Roaming Park (stylized trees & open clearings)
+      addTree(14, 14, 1.1);
+      addTree(25, 12, 1.25);
+      addTree(27, 22, 0.95);
+      addTree(16, 25, 1.15);
+      addTree(6, 28, 1.0);
+      addTree(-6, -26, 1.2);
+      addTree(4, -29, 0.9);
+      addTree(-32, 4, 1.1);
+      addTree(34, 2, 1.15);
+
+      // Slippery Black Ice Patch (low friction hazard in Balance Plaza / Hub edge)
+      const icePatch = { x: 4, z: 12, r: 6.2 };
+      const iceMesh = new THREE.Mesh(
+        new THREE.CircleGeometry(icePatch.r, 40),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.34 })
+      );
+      iceMesh.rotation.x = -Math.PI / 2;
+      iceMesh.position.set(icePatch.x, 0.035, icePatch.z);
+      scene.add(iceMesh);
+
+      // Raised Slope / Ramp Platform in Obstacle Course
+      const rampMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(8, 0.55, 6),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72, metalness: 0.25 })
+      );
+      rampMesh.position.set(20, 0.275, -12);
+      rampMesh.receiveShadow = true;
+      rampMesh.castShadow = true;
+      scene.add(rampMesh);
+
+      function getTerrainInfo(x, z) {
+        let y = 0;
+        let localGrip = state.grip;
+        let onIce = false;
+        if (Math.hypot(x - icePatch.x, z - icePatch.z) < icePatch.r) {
+          localGrip = Math.min(localGrip, 0.28);
+          onIce = true;
+        }
+        if (Math.abs(x - 20) < 4 && Math.abs(z + 12) < 3) {
+          y = 0.55;
+        }
+        return { y, localGrip, onIce };
+      }
+
+      // Dynamic Moving Hazards (patrolling Warehouse AGV carts & sweeper drones)
+      const movers = [
+        { ax: -18, az: -6, bx: -18, bz: -24, speed: 0.36, phase: 0, r: 1.05, mesh: null, x: -18, z: -15 },
+        { ax: 12, az: -12, bx: 28, bz: -12, speed: 0.42, phase: 1.7, r: 0.95, mesh: null, x: 20, z: -12 },
+        { ax: -6, az: 16, bx: 16, bz: 16, speed: 0.32, phase: 3.1, r: 1.0, mesh: null, x: 5, z: 16 }
+      ];
+      movers.forEach((mv) => {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 0.65, 1.1),
+          new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.35, metalness: 0.45, emissive: 0x9f1239, emissiveIntensity: 0.35 })
+        );
+        body.position.y = 0.35;
+        body.castShadow = true;
+        g.add(body);
+        const beacon = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 12, 10),
+          new THREE.MeshBasicMaterial({ color: 0xfda4af })
+        );
+        beacon.position.y = 0.85;
+        g.add(beacon);
+        scene.add(g);
+        mv.mesh = g;
+      });
+
+      // Subtle glowing waypoint beacon (System 2 goal)
+      const beaconGroup = new THREE.Group();
+      const beaconRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.9, 1.25, 32),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      beaconRing.rotation.x = -Math.PI / 2;
+      beaconRing.position.y = 0.08;
+      beaconGroup.add(beaconRing);
+
+      const beaconPole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 4.2, 12),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+      );
+      beaconPole.position.y = 2.1;
+      beaconGroup.add(beaconPole);
+      scene.add(beaconGroup);
+
+      // Planned path line (System 2 Slow Planner visualization)
+      const pathLineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+      const pathLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const pathLine = new THREE.Line(pathLineGeo, pathLineMat);
+      scene.add(pathLine);
+
+      // LiDAR rays around robot
+      const LIDAR_COUNT = 12;
+      const lidarRays = [];
+      const lidarGroup = new THREE.Group();
+      for (let i = 0; i < LIDAR_COUNT; i++) {
+        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+        const m = new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.55 });
+        const line = new THREE.Line(g, m);
+        lidarGroup.add(line);
+        lidarRays.push({ line, geo: g, mat: m, dist: 12 });
+      }
+      scene.add(lidarGroup);
+
+      // ---------- Articulated 3D Humanoid-82 Visual Rig ----------
+      const matArmor = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.55 });
+      const matDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.6 });
+      const matAccent = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, roughness: 0.25 });
+      const matJoint = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3, metalness: 0.7 });
+
+      const robotRoot = new THREE.Group();
+      scene.add(robotRoot);
+
+      const pelvis = new THREE.Group();
+      pelvis.position.y = 1.02;
+      robotRoot.add(pelvis);
+
+      const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.24), matDark);
+      pelvisMesh.castShadow = true;
+      pelvis.add(pelvisMesh);
+
+      // Torso (child of pelvis for natural hip/spine tilt)
+      const spine = new THREE.Group();
+      spine.position.y = 0.12;
+      pelvis.add(spine);
+
+      const abdomen = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.20), matDark);
+      abdomen.position.y = 0.12;
+      abdomen.castShadow = true;
+      spine.add(abdomen);
+
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.36, 0.26), matArmor);
+      chest.position.y = 0.38;
+      chest.castShadow = true;
+      spine.add(chest);
+
+      const coreLight = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.28), matAccent);
+      coreLight.position.y = 0.38;
+      spine.add(coreLight);
+
+      // Head & Visor
+      const neck = new THREE.Group();
+      neck.position.y = 0.58;
+      spine.add(neck);
+      const neckCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 12), matDark);
+      neckCyl.position.y = 0.05;
+      neck.add(neckCyl);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), matArmor);
+      head.position.y = 0.22;
+      head.castShadow = true;
+      neck.add(head);
+
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.075, 0.05), matAccent);
+      visor.position.set(0, 0.23, 0.115);
+      neck.add(visor);
+
+      function buildArm(side) {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(side * 0.33, 0.48, 0);
+        spine.add(shoulder);
+
+        const sJoint = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), matJoint);
+        shoulder.add(sJoint);
+
+        const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.052, 0.32, 12), matArmor);
+        upperArm.position.y = -0.17;
+        upperArm.castShadow = true;
+        shoulder.add(upperArm);
+
+        const elbow = new THREE.Group();
+        elbow.position.y = -0.34;
+        shoulder.add(elbow);
+
+        const eJoint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), matDark);
+        elbow.add(eJoint);
+
+        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.042, 0.30, 12), matArmor);
+        forearm.position.y = -0.16;
+        forearm.castShadow = true;
+        elbow.add(forearm);
+
+        const hand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.05), matAccent);
+        hand.position.y = -0.33;
+        elbow.add(hand);
+
+        return { shoulder, elbow };
+      }
+
+      function buildLeg(side) {
+        const hip = new THREE.Group();
+        hip.position.set(side * 0.15, -0.06, 0);
+        pelvis.add(hip);
+
+        const hJoint = new THREE.Mesh(new THREE.SphereGeometry(0.078, 14, 12), matJoint);
+        hip.add(hJoint);
+
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.068, 0.44, 12), matArmor);
+        thigh.position.y = -0.24;
+        thigh.castShadow = true;
+        hip.add(thigh);
+
+        const knee = new THREE.Group();
+        knee.position.y = -0.46;
+        hip.add(knee);
+
+        const kJoint = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), matDark);
+        knee.add(kJoint);
+
+        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.05, 0.42, 12), matArmor);
+        shin.position.y = -0.22;
+        shin.castShadow = true;
+        knee.add(shin);
+
+        const ankle = new THREE.Group();
+        ankle.position.y = -0.44;
+        knee.add(ankle);
+
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.24), matDark);
+        foot.position.set(0, -0.02, 0.055);
+        foot.castShadow = true;
+        ankle.add(foot);
+
+        return { hip, knee, ankle };
+      }
+
+      const armL = buildArm(-1);
+      const armR = buildArm(1);
+      const legL = buildLeg(-1);
+      const legR = buildLeg(1);
+
+      // Robot Ground Ring Shadow Accent
+      const footRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.45, 0.56, 32),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+      );
+      footRing.rotation.x = -Math.PI / 2;
+      footRing.position.y = 0.04;
+      robotRoot.add(footRing);
+
+      // ---------- Simulation Body & Navigation ----------
+      const agent = {
+        x: 0,
+        z: 0,
+        heading: 0,
+        speed: 0,
+        phase: 0,
+        pushX: 0,
+        pushZ: 0,
+        tiltX: 0,
+        tiltZ: 0,
+        goalX: 16,
+        goalZ: -12,
+        prevActionEnergy: 0,
+        smoothJerk: 0,
+        trail: []
+      };
+
+      function pickNewWaypoint() {
+        for (let tries = 0; tries < 25; tries++) {
+          const z = zones[Math.floor(Math.random() * zones.length)];
+          const ang = Math.random() * Math.PI * 2;
+          const dist = Math.random() * (z.r * 0.8);
+          const gx = Math.max(-WORLD_HALF + 4, Math.min(WORLD_HALF - 4, z.x + Math.cos(ang) * dist));
+          const gz = Math.max(-WORLD_HALF + 4, Math.min(WORLD_HALF - 4, z.z + Math.sin(ang) * dist));
+          let clear = true;
+          const collObs = state.hardcore ? obstacles.concat(movers) : obstacles;
+        for (const o of collObs) {
+            if (Math.hypot(gx - o.x, gz - o.z) < o.r + 1.4) { clear = false; break; }
+          }
+          if (clear) {
+            agent.goalX = gx;
+            agent.goalZ = gz;
+            beaconGroup.position.set(gx, 0, gz);
+            state.thought = `System 2: Heading to ${z.name}`;
+            return;
+          }
+        }
+      }
+      pickNewWaypoint();
+
+      // ---------- Orbit Camera Interaction (Mouse + Touch) ----------
+      let orbitYaw = 0.35;
+      let orbitPitch = 0.42;
+      let orbitDist = window.innerWidth < 640 ? 12.2 : 9.5;
+      let dragging = false;
+      let lastX = 0;
+      let lastY = 0;
+
+      renderer.domElement.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+      window.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        orbitYaw -= dx * 0.0065;
+        orbitPitch = Math.max(0.18, Math.min(1.25, orbitPitch + dy * 0.0055));
+      });
+      window.addEventListener("pointerup", () => { dragging = false; });
+      renderer.domElement.addEventListener("wheel", (e) => {
+        orbitDist = Math.max(4.5, Math.min(34, orbitDist + e.deltaY * 0.01));
+      }, { passive: true });
+
+      // ---------- Evolutionary Policy Update ----------
+      function evolveNextGeneration(manual = false) {
+        const avgGen = state.genScores.length
+          ? state.genScores.reduce((a, b) => a + b, 0) / state.genScores.length
+          : state.lastScore.total;
+
+        state.history.push(Number(avgGen.toFixed(1)));
+        if (state.history.length > 60) state.history.shift();
+        if (avgGen > state.bestScore) {
+          state.bestScore = avgGen;
+          state.bestPolicy = { ...state.policy };
+        }
+
+        // Move policy closer to human-like ideal with small exploration jitter
+        const lr = manual ? 0.28 : 0.22;
+        const explore = Math.max(0.015, 0.10 * Math.pow(0.88, state.gen));
+        const next = {};
+        for (const k of Object.keys(IDEAL_POLICY)) {
+          const base = state.bestPolicy[k];
+          const step = (IDEAL_POLICY[k] - base) * lr;
+          const jitter = (Math.random() - 0.5) * explore;
+          next[k] = Math.max(0.25, Math.min(1.0, base + step + jitter));
+        }
+        state.policy = next;
+        state.gen += 1;
+        state.genTimer = 0;
+        state.genScores = [];
+        saveProgress();
+        drawSparkline();
+        if (manual) showToast(`Gen ${state.gen}: Policy improved (${state.bestScore.toFixed(1)} best)`);
+      }
+
+      // ---------- LiDAR Scanning ----------
+      function scanLidar() {
+        let minClear = 14;
+        let repulseX = 0;
+        let repulseZ = 0;
+        const maxRange = 11.5;
+
+        for (let i = 0; i < LIDAR_COUNT; i++) {
+          const ang = agent.heading + (i / LIDAR_COUNT) * Math.PI * 2;
+          const dx = Math.sin(ang);
+          const dz = Math.cos(ang);
+          let hit = maxRange;
+
+          // World walls
+          if (dx > 0.01) hit = Math.min(hit, (WORLD_HALF - 1.2 - agent.x) / dx);
+          if (dx < -0.01) hit = Math.min(hit, (-WORLD_HALF + 1.2 - agent.x) / dx);
+          if (dz > 0.01) hit = Math.min(hit, (WORLD_HALF - 1.2 - agent.z) / dz);
+          if (dz < -0.01) hit = Math.min(hit, (-WORLD_HALF + 1.2 - agent.z) / dz);
+
+          // Obstacles + Dynamic Moving Hazards
+          const allObs = state.hardcore ? obstacles.concat(movers) : obstacles;
+          for (const o of allObs) {
+            const ox = o.x - agent.x;
+            const oz = o.z - agent.z;
+            const proj = ox * dx + oz * dz;
+            if (proj > 0 && proj < hit) {
+              const perpSq = (ox * ox + oz * oz) - proj * proj;
+              if (perpSq < o.r * o.r) {
+                const distToHit = proj - Math.sqrt(Math.max(0, o.r * o.r - perpSq));
+                if (distToHit > 0 && distToHit < hit) hit = distToHit;
+              }
+            }
+          }
+
+          lidarRays[i].dist = hit;
+          if (hit < minClear) minClear = hit;
+          if (hit < 5.0 * (0.6 + state.policy.avoidMargin * 0.6)) {
+            const push = (5.0 - hit) / 5.0;
+            repulseX -= dx * push * push * 2.2;
+            repulseZ -= dz * push * push * 2.2;
+          }
+
+          const pts = lidarRays[i].geo.attributes.position.array;
+          pts[0] = agent.x; pts[1] = 1.05; pts[2] = agent.z;
+          pts[3] = agent.x + dx * hit; pts[4] = 1.05; pts[5] = agent.z + dz * hit;
+          lidarRays[i].geo.attributes.position.needsUpdate = true;
+          lidarRays[i].mat.color.setHex(hit < 3.2 ? 0xf43f5e : hit < 5.5 ? 0xf59e0b : 0x22d3ee);
+        }
+
+        lidarGroup.visible = state.showLidar;
+        pathLine.visible = state.showLidar;
+        return { minClear, repulseX, repulseZ };
+      }
+
+      // ---------- Simulation Tick ----------
+      function getZoneName(x, z) {
+        let best = "Open World";
+        let bestD = Infinity;
+        for (const zObj of zones) {
+          const d = Math.hypot(x - zObj.x, z - zObj.z);
+          if (d <= zObj.r && d < bestD) { best = zObj.name; bestD = d; }
+        }
+        return best;
+      }
+
+      function stepSim(dt) {
+        const p = state.policy;
+        state.genTimer += dt;
+        state.taskTimer += dt;
+
+        // Move patrolling hazards in real time
+        movers.forEach((mv) => {
+          mv.phase += dt * mv.speed * (state.hardcore ? 1.0 : 0.0);
+          const t = 0.5 + 0.5 * Math.sin(mv.phase);
+          mv.x = mv.ax + (mv.bx - mv.ax) * t;
+          mv.z = mv.az + (mv.bz - mv.az) * t;
+          mv.mesh.visible = state.hardcore;
+          mv.mesh.position.set(mv.x, 0, mv.z);
+        });
+
+        // Periodic wind gusts & random torso shoves in Hardcore mode
+        if (state.hardcore) {
+          state.gustTimer -= dt;
+          if (state.gustTimer <= 0) {
+            state.gustTimer = 4.2 + Math.random() * 4.5;
+            const ang = Math.random() * Math.PI * 2;
+            const mag = 3.2 + Math.random() * 5.2;
+            agent.pushX += Math.cos(ang) * mag;
+            agent.pushZ += Math.sin(ang) * mag;
+            state.thought = "System 1: Countering wind gust!";
+          }
+        }
+
+        // Fall & Stand-up recovery animation state
+        if (state.fallTimer > 0) {
+          state.fallTimer = Math.max(0, state.fallTimer - dt);
+          const fallProg = state.fallTimer / 2.2;
+          pelvis.position.y = 0.35 + (1 - fallProg) * 0.65;
+          spine.rotation.x = 1.25 * fallProg;
+          spine.rotation.z = 0.35 * fallProg;
+          robotRoot.position.set(agent.x, terrain.y, agent.z);
+          state.lastScore = { total: 8, posture: 0, gait: 2, smooth: 2, nav: 2, task: 2 };
+          state.genScores.push(8);
+          footRing.material.color.setHex(0xf43f5e);
+          return;
+        }
+
+        // Auto mode periodically blends roaming with human tasks
+        if (state.mode === "auto") {
+          if (state.taskTimer > 11) {
+            state.taskTimer = 0;
+            const roll = Math.random();
+            if (roll < 0.62) state.activeTask = "walk";
+            else if (roll < 0.78) state.activeTask = "jog";
+            else if (roll < 0.87) state.activeTask = "wave";
+            else if (roll < 0.94) state.activeTask = "squat";
+            else state.activeTask = "jack";
+          }
+        } else {
+          state.activeTask = state.mode;
+        }
+
+        const lidar = scanLidar();
+        const isLocomoting = state.activeTask === "walk" || state.activeTask === "jog";
+
+        // System 2 Planner steering toward waypoint + obstacle avoidance
+        const toGX = agent.goalX - agent.x;
+        const toGZ = agent.goalZ - agent.z;
+        const distGoal = Math.hypot(toGX, toGZ);
+
+        if (isLocomoting && distGoal < 2.2) {
+          state.totalXp += 150;
+          showToast("Waypoint reached! +150 Mimicry XP");
+          pickNewWaypoint();
+        }
+
+        let desiredSpeed = 0;
+        if (state.activeTask === "walk") desiredSpeed = 2.05 * (0.65 + p.strideSym * 0.35);
+        if (state.activeTask === "jog") desiredSpeed = 3.9 * (0.65 + p.strideSym * 0.35);
+
+        if (isLocomoting) {
+          const goalDirX = toGX / Math.max(0.001, distGoal);
+          const goalDirZ = toGZ / Math.max(0.001, distGoal);
+          const steerX = goalDirX + lidar.repulseX * (0.6 + p.avoidMargin * 0.7);
+          const steerZ = goalDirZ + lidar.repulseZ * (0.6 + p.avoidMargin * 0.7);
+          const targetHeading = Math.atan2(steerX, steerZ);
+
+          let diff = targetHeading - agent.heading;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+
+          const turnRate = (2.4 + p.avoidMargin * 1.4) * Math.min(1.15, state.grip);
+          agent.heading += Math.max(-turnRate * dt, Math.min(turnRate * dt, diff));
+        }
+
+        const terrain = getTerrainInfo(agent.x, agent.z);
+        if (terrain.onIce && state.hardcore) {
+          state.thought = "System 1: Low-grip ice! Stabilizing...";
+        }
+        // Smooth acceleration & friction grip (heat throttles max speed)
+        const heatThrottle = state.motorHeat > 88 ? 0.65 : 1.0;
+        desiredSpeed *= heatThrottle;
+        const gripFactor = Math.min(1.2, 0.25 + terrain.localGrip * 0.72);
+        agent.speed += (desiredSpeed - agent.speed) * Math.min(1, dt * 3.5 * gripFactor);
+
+        // Apply push impulses & recovery damping
+        const recovery = 2.2 + p.postureGain * 4.2;
+        agent.pushX *= Math.max(0, 1 - recovery * dt);
+        agent.pushZ *= Math.max(0, 1 - recovery * dt);
+
+        const moveX = (Math.sin(agent.heading) * agent.speed + agent.pushX) * dt;
+        const moveZ = (Math.cos(agent.heading) * agent.speed + agent.pushZ) * dt;
+        const nextX = Math.max(-WORLD_HALF + 2, Math.min(WORLD_HALF - 2, agent.x + moveX));
+        const nextZ = Math.max(-WORLD_HALF + 2, Math.min(WORLD_HALF - 2, agent.z + moveZ));
+
+        // Soft collision slide
+        let collided = false;
+        let finalX = nextX, finalZ = nextZ;
+        for (const o of obstacles) {
+          const dx = finalX - o.x;
+          const dz = finalZ - o.z;
+          const d = Math.hypot(dx, dz);
+          if (d < o.r + 0.55) {
+            collided = true;
+            const nx = dx / Math.max(0.001, d);
+            const nz = dz / Math.max(0.001, d);
+            finalX = o.x + nx * (o.r + 0.55);
+            finalZ = o.z + nz * (o.r + 0.55);
+          }
+        }
+
+        const stepDist = Math.hypot(finalX - agent.x, finalZ - agent.z);
+        state.distTotal += stepDist;
+        agent.x = finalX;
+        agent.z = finalZ;
+
+        // Keep short trail for radar
+        if (Math.random() < 0.35) {
+          agent.trail.push([agent.x, agent.z]);
+          if (agent.trail.length > 48) agent.trail.shift();
+        }
+
+        // Update System 2 plan line
+        const pArr = pathLineGeo.attributes.position.array;
+        pArr[0] = agent.x; pArr[1] = 0.08; pArr[2] = agent.z;
+        pArr[3] = agent.goalX; pArr[4] = 0.08; pArr[5] = agent.goalZ;
+        pathLineGeo.attributes.position.needsUpdate = true;
+
+        // Animate Humanoid-82 articulated joints using current policy genes
+        const jitterAmp = (1 - p.smoothness) * 0.22 + state.noise * 0.35;
+        const jNoise = () => (Math.random() - 0.5) * jitterAmp;
+        const freq = state.activeTask === "jog" ? 8.2 : state.activeTask === "walk" ? 5.0 : 3.2;
+        agent.phase += dt * freq;
+        const ph = agent.phase;
+
+        let hipL = 0, hipR = 0, kneeL = 0.08, kneeR = 0.08;
+        let shLX = 0, shRX = 0, shLZ = -0.08, shRZ = 0.08;
+        let elL = -0.25, elR = -0.25;
+        let pelvisY = 1.02;
+        let targetTiltX = 0, targetTiltZ = 0;
+
+        if (state.activeTask === "walk" || state.activeTask === "jog") {
+          const runBoost = state.activeTask === "jog" ? 1.48 : 1.0;
+          const asym = 1 - (1 - p.strideSym) * 0.55;
+          const legAmp = 0.52 * runBoost * (0.65 + p.strideSym * 0.35);
+          const armAmp = 0.45 * runBoost * p.armSwing;
+          const kneeAmp = 0.58 * runBoost * p.kneeBend;
+
+          hipL = -Math.sin(ph) * legAmp;
+          hipR = Math.sin(ph) * legAmp * asym;
+          kneeL = Math.max(0.06, Math.sin(ph + 0.7) * kneeAmp + 0.14);
+          kneeR = Math.max(0.06, Math.sin(ph + Math.PI + 0.7) * kneeAmp + 0.14);
+
+          // Natural human counter-swing (left arm moves with right leg)
+          shLX = Math.sin(ph) * armAmp;
+          shRX = -Math.sin(ph) * armAmp * asym;
+          elL = -0.35 - Math.max(0, -shLX) * 0.55;
+          elR = -0.35 - Math.max(0, -shRX) * 0.55;
+
+          pelvisY = 1.02 + Math.abs(Math.sin(ph)) * 0.055 * runBoost - (1 - p.postureGain) * 0.06;
+          targetTiltX = (state.activeTask === "jog" ? 0.14 : 0.05) + (1 - p.postureGain) * 0.18;
+        } else if (state.activeTask === "wave") {
+          shRX = -2.25;
+          shRZ = 0.45 + Math.sin(ph * 2.1) * 0.42;
+          elR = -0.85 + Math.sin(ph * 2.1) * 0.25;
+          shLX = 0.06;
+          pelvisY = 1.02 + Math.sin(ph * 0.8) * 0.015;
+          state.thought = "System 1: Mimicking human wave";
+        } else if (state.activeTask === "squat") {
+          const sq = 0.5 + 0.5 * Math.sin(ph * 0.9);
+          pelvisY = 1.02 - sq * 0.34;
+          hipL = hipR = -sq * 0.85;
+          kneeL = kneeR = sq * 1.48;
+          shLX = shRX = -sq * 1.05;
+          targetTiltX = sq * 0.24;
+          state.thought = "System 1: Mimicking human squat";
+        } else if (state.activeTask === "jack") {
+          const jk = 0.5 + 0.5 * Math.sin(ph * 1.9);
+          pelvisY = 1.02 + jk * 0.16;
+          shLZ = -0.15 - jk * 2.35;
+          shRZ = 0.15 + jk * 2.35;
+          elL = elR = -0.15;
+          hipL = hipR = -jk * 0.12;
+          kneeL = kneeR = jk * 0.22;
+          state.thought = "System 1: Jumping jack cardio";
+        }
+
+        // Add push wobble + sensor jitter
+        targetTiltZ += Math.max(-0.45, Math.min(0.45, agent.pushX * 0.06 + jNoise()));
+        targetTiltX += Math.max(-0.45, Math.min(0.45, agent.pushZ * 0.04 + jNoise()));
+        agent.tiltX += (targetTiltX - agent.tiltX) * Math.min(1, dt * 6);
+        agent.tiltZ += (targetTiltZ - agent.tiltZ) * Math.min(1, dt * 6);
+
+        // Apply transforms
+        robotRoot.position.set(agent.x, 0, agent.z);
+        robotRoot.rotation.y = agent.heading;
+
+        pelvis.position.y = pelvisY;
+        spine.rotation.x = agent.tiltX;
+        spine.rotation.z = agent.tiltZ;
+        neck.rotation.y = Math.sin(ph * 0.45) * 0.14;
+
+        legL.hip.rotation.x = hipL + jNoise() * 0.3;
+        legR.hip.rotation.x = hipR + jNoise() * 0.3;
+        legL.knee.rotation.x = kneeL;
+        legR.knee.rotation.x = kneeR;
+        legL.ankle.rotation.x = -(hipL + kneeL) * 0.35;
+        legR.ankle.rotation.x = -(hipR + kneeR) * 0.35;
+
+        armL.shoulder.rotation.x = shLX + jNoise() * 0.25;
+        armR.shoulder.rotation.x = shRX + jNoise() * 0.25;
+        armL.shoulder.rotation.z = shLZ;
+        armR.shoulder.rotation.z = shRZ;
+        armL.elbow.rotation.x = elL;
+        armR.elbow.rotation.x = elR;
+
+        // ---------- Motor Heat & Real Balance Failure ----------
+        const torqueLoad = (Math.abs(hipL) + Math.abs(hipR) + Math.abs(shLX) + Math.abs(shRX)) * (state.activeTask === "jog" ? 1.4 : 0.75);
+        const heatDelta = (torqueLoad * 4.5 + Math.hypot(agent.pushX, agent.pushZ) * 1.1) - 5.2;
+        state.motorHeat = Math.max(0, Math.min(100, state.motorHeat + heatDelta * dt));
+
+        if (state.hardcore && (Math.abs(agent.tiltX) > 0.62 || Math.abs(agent.tiltZ) > 0.62 || (collided && Math.hypot(agent.pushX, agent.pushZ) > 2.2))) {
+          state.falls += 1;
+          state.fallTimer = 2.2;
+          agent.pushX = 0;
+          agent.pushZ = 0;
+          showToast(`Robot fell! (#${state.falls}) Recovering...`);
+          state.thought = "System 1: Stumble detected — recovering";
+          return;
+        }
+
+        // ---------- Human Mimicry Scoring (0–100 pts) ----------
+        const postureErr = Math.abs(agent.tiltX) + Math.abs(agent.tiltZ);
+        const scPosture = Math.max(0, Math.min(25, 25 * (1 - postureErr * 1.15) * (0.75 + p.postureGain * 0.25)));
+
+        const scGait = Math.max(0, Math.min(25, 25 * (0.55 * p.strideSym + 0.45 * p.armSwing)));
+
+        const energyProxy = Math.abs(hipL) + Math.abs(hipR) + Math.abs(shLX) + Math.abs(shRX);
+        const instJerk = Math.abs(energyProxy - agent.prevActionEnergy) + jitterAmp * 1.8;
+        agent.prevActionEnergy = energyProxy;
+        agent.smoothJerk = agent.smoothJerk * 0.9 + instJerk * 0.1;
+        const scSmooth = Math.max(0, Math.min(20, 20 * (1 - Math.min(0.85, agent.smoothJerk * 0.42)) * (0.65 + p.smoothness * 0.35)));
+
+        const navBase = collided ? 4.5 : Math.min(15, 7 + Math.min(8, lidar.minClear * 1.6));
+        const scNav = Math.max(0, Math.min(15, navBase * (0.6 + p.avoidMargin * 0.4)));
+
+        const taskBonus =
+          state.activeTask === "walk" ? 13.5 * p.strideSym :
+          state.activeTask === "jog" ? 14.5 * p.strideSym :
+          state.activeTask === "wave" ? 14.0 * p.postureGain :
+          state.activeTask === "squat" ? 14.2 * p.kneeBend :
+          15.0 * p.smoothness;
+        const scTask = Math.max(0, Math.min(15, taskBonus));
+
+        const total = scPosture + scGait + scSmooth + scNav + scTask;
+        state.lastScore = { total, posture: scPosture, gait: scGait, smooth: scSmooth, nav: scNav, task: scTask };
+        state.genScores.push(total);
+        state.totalXp += total * dt * 0.35;
+
+        // Visual feedback ring color by mimicry score
+        footRing.material.color.setHex(total >= 82 ? 0x10b981 : total >= 65 ? 0x38bdf8 : total >= 48 ? 0xf59e0b : 0xf43f5e);
+
+        if (state.genTimer >= state.genDuration) {
+          evolveNextGeneration(false);
+        }
+      }
+
+      // ---------- Radar & Sparkline Drawing ----------
+      const radarCtx = document.getElementById("radarCanvas").getContext("2d");
+      function drawRadar() {
+        const w = 144, h = 144;
+        radarCtx.clearRect(0, 0, w, h);
+        const scale = w / (WORLD_HALF * 2);
+        const toR = (x, z) => [w / 2 + x * scale, h / 2 + z * scale];
+
+        // Zones
+        for (const z of zones) {
+          const [rx, ry] = toR(z.x, z.z);
+          radarCtx.strokeStyle = "rgba(56,189,248,0.22)";
+          radarCtx.beginPath();
+          radarCtx.arc(rx, ry, z.r * scale, 0, Math.PI * 2);
+          radarCtx.stroke();
+        }
+        // Obstacles
+        radarCtx.fillStyle = "rgba(245,158,11,0.75)";
+        for (const o of obstacles) {
+          const [ox, oy] = toR(o.x, o.z);
+          radarCtx.beginPath();
+          radarCtx.arc(ox, oy, Math.max(1.8, o.r * scale), 0, Math.PI * 2);
+          radarCtx.fill();
+        }
+        // Trail
+        if (agent.trail.length > 1) {
+          radarCtx.strokeStyle = "rgba(16,185,129,0.45)";
+          radarCtx.lineWidth = 1.2;
+          radarCtx.beginPath();
+          agent.trail.forEach(([tx, tz], i) => {
+            const [rx, ry] = toR(tx, tz);
+            if (i === 0) radarCtx.moveTo(rx, ry); else radarCtx.lineTo(rx, ry);
+          });
+          radarCtx.stroke();
+        }
+        // Goal
+        const [gx, gy] = toR(agent.goalX, agent.goalZ);
+        radarCtx.strokeStyle = "#38bdf8";
+        radarCtx.beginPath();
+        radarCtx.arc(gx, gy, 3.5, 0, Math.PI * 2);
+        radarCtx.stroke();
+
+        // Robot dot + heading arrow
+        const [ax, ay] = toR(agent.x, agent.z);
+        radarCtx.fillStyle = "#10b981";
+        radarCtx.beginPath();
+        radarCtx.arc(ax, ay, 3.2, 0, Math.PI * 2);
+        radarCtx.fill();
+        radarCtx.strokeStyle = "#a7f3d0";
+        radarCtx.beginPath();
+        radarCtx.moveTo(ax, ay);
+        radarCtx.lineTo(ax + Math.sin(agent.heading) * 9, ay + Math.cos(agent.heading) * 9);
+        radarCtx.stroke();
+      }
+
+      const sparkCanvas = document.getElementById("sparkCanvas");
+      const sparkCtx = sparkCanvas.getContext("2d");
+      function drawSparkline() {
+        const w = sparkCanvas.width = sparkCanvas.clientWidth || 180;
+        const h = sparkCanvas.height = sparkCanvas.clientHeight || 40;
+        sparkCtx.clearRect(0, 0, w, h);
+        const hist = state.history;
+        if (hist.length < 2) return;
+        const min = Math.min(...hist, 25);
+        const max = Math.max(...hist, 95);
+        sparkCtx.strokeStyle = "#34d399";
+        sparkCtx.lineWidth = 2;
+        sparkCtx.beginPath();
+        hist.forEach((v, i) => {
+          const x = (i / (hist.length - 1)) * (w - 6) + 3;
+          const y = h - 4 - ((v - min) / Math.max(1, max - min)) * (h - 8);
+          if (i === 0) sparkCtx.moveTo(x, y); else sparkCtx.lineTo(x, y);
+        });
+        sparkCtx.stroke();
+      }
+
+      // ---------- UI Updates ----------
+      function getGrade(score) {
+        if (score >= 86) return "S";
+        if (score >= 76) return "A";
+        if (score >= 64) return "B";
+        if (score >= 50) return "C";
+        return "D";
+      }
+
+      let uiTick = 0;
+      function updateHud() {
+        const s = state.lastScore;
+        document.getElementById("hudScore").textContent = s.total.toFixed(1);
+        document.getElementById("hudGrade").textContent = getGrade(s.total);
+        document.getElementById("hudGen").textContent = state.gen;
+        document.getElementById("hudTotalXp").textContent = `${Math.round(state.totalXp).toLocaleString()} pts`;
+        document.getElementById("hudBest").textContent = state.bestScore.toFixed(1);
+        document.getElementById("hudFalls").textContent = state.falls;
+        document.getElementById("hudHeat").textContent = `${Math.round(state.motorHeat)}%`;
+        document.getElementById("hudZone").textContent = getZoneName(agent.x, agent.z);
+        document.getElementById("hudDist").textContent = `${state.distTotal.toFixed(0)}m`;
+        document.getElementById("hudThought").textContent = state.thought;
+
+        document.getElementById("scPosture").textContent = `${s.posture.toFixed(1)} / 25`;
+        document.getElementById("scGait").textContent = `${s.gait.toFixed(1)} / 25`;
+        document.getElementById("scSmooth").textContent = `${s.smooth.toFixed(1)} / 20`;
+        document.getElementById("scNav").textContent = `${s.nav.toFixed(1)} / 15`;
+        document.getElementById("scTask").textContent = `${s.task.toFixed(1)} / 15`;
+
+        document.getElementById("barPosture").style.width = `${(s.posture / 25) * 100}%`;
+        document.getElementById("barGait").style.width = `${(s.gait / 25) * 100}%`;
+        document.getElementById("barSmooth").style.width = `${(s.smooth / 20) * 100}%`;
+        document.getElementById("barNav").style.width = `${(s.nav / 15) * 100}%`;
+        document.getElementById("barTask").style.width = `${(s.task / 15) * 100}%`;
+
+        drawRadar();
+      }
+
+      // ---------- Controls Wiring ----------
+      const metricsBody = document.getElementById("metricsBody");
+      const btnTogglePoints = document.getElementById("btnTogglePoints");
+      btnTogglePoints.addEventListener("click", () => {
+        const isHidden = metricsBody.classList.contains("hidden");
+        if (isHidden) {
+          metricsBody.classList.remove("hidden");
+          btnTogglePoints.textContent = "Hide ▴";
+          drawSparkline();
+        } else {
+          metricsBody.classList.add("hidden");
+          metricsBody.classList.remove("sm:block");
+          btnTogglePoints.textContent = "Details ▾";
+        }
+      });
+
+      const drawer = document.getElementById("controlsDrawer");
+      document.getElementById("btnToggleHud").addEventListener("click", () => {
+        drawer.classList.toggle("hidden");
+      });
+      document.getElementById("btnCloseHud").addEventListener("click", () => {
+        drawer.classList.add("hidden");
+      });
+
+      const btnPlayPause = document.getElementById("btnPlayPause");
+      btnPlayPause.addEventListener("click", () => {
+        state.paused = !state.paused;
+        btnPlayPause.textContent = state.paused ? "Resume" : "Pause";
+        showToast(state.paused ? "Training paused" : "Training resumed");
+      });
+
+      const btnTurbo = document.getElementById("btnTurbo");
+      btnTurbo.addEventListener("click", () => {
+        state.speed = state.speed === 1 ? 4 : 1;
+        btnTurbo.textContent = state.speed === 1 ? "1x Speed" : "4x Turbo";
+        showToast(state.speed === 4 ? "4x Turbo training active" : "Normal 1x speed");
+      });
+
+      document.getElementById("btnPush").addEventListener("click", () => {
+        const ang = Math.random() * Math.PI * 2;
+        agent.pushX += Math.cos(ang) * 7.5;
+        agent.pushZ += Math.sin(ang) * 7.5;
+        showToast("External push applied! Testing balance recovery");
+      });
+
+      document.getElementById("modeButtons").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-mode]");
+        if (!btn) return;
+        state.mode = btn.dataset.mode;
+        if (state.mode !== "auto") state.activeTask = state.mode;
+        document.querySelectorAll("#modeButtons button").forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? "btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-sky-500/30 border border-sky-400 text-white"
+            : "btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300";
+        });
+        showToast(`Mode: ${btn.textContent}`);
+      });
+
+      document.getElementById("camButtons").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-cam]");
+        if (!btn) return;
+        state.camMode = btn.dataset.cam;
+        document.querySelectorAll("#camButtons button").forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? "btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-sky-500/30 border border-sky-400 text-white"
+            : "btn-chip rounded-lg py-1.5 text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300";
+        });
+      });
+
+      document.getElementById("sliderGrip").addEventListener("input", (e) => {
+        state.grip = parseFloat(e.target.value);
+        document.getElementById("valGrip").textContent = state.grip.toFixed(2);
+      });
+      document.getElementById("sliderNoise").addEventListener("input", (e) => {
+        state.noise = parseFloat(e.target.value);
+        document.getElementById("valNoise").textContent = state.noise.toFixed(2);
+      });
+      document.getElementById("chkLidar").addEventListener("change", (e) => {
+        state.showLidar = e.target.checked;
+      });
+      document.getElementById("chkHardcore").addEventListener("change", (e) => {
+        state.hardcore = e.target.checked;
+        showToast(state.hardcore ? "Hardcore Sim-to-Real ON" : "Standard Easy Mode ON");
+      });
+      document.getElementById("btnEvolve").addEventListener("click", () => evolveNextGeneration(true));
+      document.getElementById("btnReset").addEventListener("click", () => {
+        agent.x = 0; agent.z = 0; agent.pushX = 0; agent.pushZ = 0; agent.trail = [];
+        state.distTotal = 0;
+        pickNewWaypoint();
+        showToast("World reset to Hub");
+      });
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.fov = window.innerWidth < 640 ? 64 : 54;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        drawSparkline();
+      });
+
+      // ---------- Main Loop ----------
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (!state.paused) {
+          const steps = state.speed === 4 ? 4 : 1;
+          for (let i = 0; i < steps; i++) stepSim(rawDt);
+        }
+
+        // Camera Update
+        if (state.camMode === "follow") {
+          const targetCamX = agent.x - Math.sin(agent.heading + orbitYaw) * orbitDist;
+          const targetCamZ = agent.z - Math.cos(agent.heading + orbitYaw) * orbitDist;
+          const targetCamY = 1.8 + Math.sin(orbitPitch) * orbitDist * 0.9;
+          camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.08);
+          camera.lookAt(agent.x, 1.15, agent.z);
+        } else if (state.camMode === "orbit") {
+          const cx = agent.x + Math.sin(orbitYaw) * Math.cos(orbitPitch) * orbitDist * 1.4;
+          const cz = agent.z + Math.cos(orbitYaw) * Math.cos(orbitPitch) * orbitDist * 1.4;
+          const cy = Math.sin(orbitPitch) * orbitDist * 1.4;
+          camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.12);
+          camera.lookAt(agent.x, 1.0, agent.z);
+        } else {
+          camera.position.lerp(new THREE.Vector3(agent.x, 34, agent.z + 6), 0.08);
+          camera.lookAt(agent.x, 0, agent.z);
+        }
+
+        beaconRing.rotation.z += rawDt * 1.4;
+        renderer.render(scene, camera);
+
+        uiTick += rawDt;
+        if (uiTick > 0.1) {
+          uiTick = 0;
+          updateHud();
+        }
+      }
+
+      stepSim(0.016);
+      drawSparkline();
+      updateHud();
+      window.addEventListener("load", () => {
+        drawSparkline();
+      });
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
