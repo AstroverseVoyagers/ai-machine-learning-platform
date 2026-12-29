@@ -40,10 +40,12 @@ jobs:
 
       - name: Run Sim-to-Real training chunk
         env:
-          MUJOCO_GL: osmesa
+          MUJOCO_GL: egl
+          PYOPENGL_PLATFORM: egl
           STAGE: ${{ github.event.inputs.stage || '3' }}
           STEPS: ${{ github.event.inputs.steps || '50000' }}
         run: |
+          
           python - << 'EOF'
           import os
           from real_world_env import train_sim2real
