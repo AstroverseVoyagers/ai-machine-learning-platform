@@ -5,12 +5,12 @@
   "status": "complete",
   "total_timesteps": 51200,
   "target_timesteps": 50000,
-  "ep_rew_mean": 199.31,
+  "ep_rew_mean": 207.8,
   "best_reward": 444.71,
-  "eval_score_10ep": 375.29,
-  "elapsed_minutes": 1.11,
+  "eval_score_10ep": 345.04,
+  "elapsed_minutes": 0.78,
   "latest_checkpoint": "models/humanoid_sim2real_latest.zip",
-  "updated_at": "2026-12-29 14:44",
+  "updated_at": "2026-12-29 23:16",
   "video_url": "videos/latest_run.mp4",
   "config": {
     "env_id": "Humanoid-v5",
@@ -150,6 +150,18 @@
     {
       "step": 51200,
       "reward": 199.31
+    },
+    {
+      "step": 25000,
+      "reward": 143.28
+    },
+    {
+      "step": 50000,
+      "reward": 215.56
+    },
+    {
+      "step": 51200,
+      "reward": 207.8
     }
   ]
 }
